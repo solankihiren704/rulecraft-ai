@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Award, CheckCircle2, Download, Loader2, Printer, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, Printer, ShieldCheck, XCircle } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { useToast } from '@/contexts/ToastContext'
 import { triggerBlobDownload } from '@/utils/download'
@@ -106,10 +106,10 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
         <div className="space-y-6 print:p-0">
           {/* Official University Header */}
           <div className="border-b border-[#e2e8f0] pb-4 text-center">
-            <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-[#eef2ff] text-[#4f46e5]">
-              <Award size={24} />
+            <div className="mx-auto mb-2 flex items-center justify-center">
+              <img src="/lj-logo.png" alt="LJ University" className="h-12 w-auto object-contain max-w-[260px]" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-[#0f172a]">NORTHBRIDGE UNIVERSITY</h2>
+            <h2 className="text-xl font-extrabold tracking-tight text-[#0f172a]">LJ UNIVERSITY</h2>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#64748b]">Office of the Controller of Examinations</p>
             <p className="mt-1 text-xs font-bold text-[#4338ca]">OFFICIAL SEMESTER GRADE REPORT & MARKSHEET</p>
           </div>
@@ -247,7 +247,7 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
             </div>
           </div>
 
-          {/* RuleCraft AI Policy & Regulation Verdict Banner */}
+          {/* LJ Result Engine Policy & Regulation Verdict Banner */}
           <div
             className={`rounded-xl border p-4 ${
               data.regulationVerdict.outcome === 'detained'
@@ -270,7 +270,7 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
               <div className="flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
-                    RuleCraft AI Decision ({data.regulationVerdict.regulationCode})
+                    LJ Result Engine Decision ({data.regulationVerdict.regulationCode})
                   </p>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-black uppercase tracking-wide ${

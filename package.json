@@ -1,8 +1,8 @@
 {
-  "name": "rulecraft-ai",
+  "name": "result-engine",
   "version": "1.0.0",
   "private": true,
-  "description": "RuleCraft AI - AI-Powered Academic Regulation Builder, Rule Engine & Student Eligibility Management System",
+  "description": "Result Engine - AI-Powered Academic Regulation Builder, Rule Engine & Student Eligibility Management System",
   "workspaces": [
     "frontend",
     "backend"
@@ -12,6 +12,8 @@
     "dev:backend": "npm run dev --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
     "build:backend": "npm run build --workspace=backend",
+    "db:start": "node scripts/local-db.mjs start",
+    "db:stop": "node scripts/local-db.mjs stop",
     "db:generate": "npm run db:generate --workspace=backend",
     "db:migrate": "npm run db:migrate --workspace=backend",
     "db:seed": "npm run db:seed --workspace=backend",

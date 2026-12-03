@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import {
-  Award,
   CheckCircle2,
   Download,
   Loader2,
@@ -82,13 +81,11 @@ export default function PublicVerifyPage() {
       <header className="border-b border-[#e2e8f0] bg-white shadow-xs">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4338ca] text-white shadow-xs">
-              <Award size={22} />
-            </div>
+            <img src="/lj-logo.png" alt="LJ University" className="h-10 w-auto object-contain" />
             <div>
-              <p className="font-display text-sm font-extrabold tracking-tight text-[#0f172a]">NORTHBRIDGE UNIVERSITY</p>
+              <p className="font-display text-sm font-extrabold tracking-tight text-[#0f172a]">LJ UNIVERSITY</p>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
-                Public Credential Verification Portal
+                LJ Result Engine • Public Verification Portal
               </p>
             </div>
           </div>
@@ -193,11 +190,11 @@ export default function PublicVerifyPage() {
             <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-xs sm:p-8">
               {/* University Seal Header */}
               <div className="border-b border-[#e2e8f0] pb-6 text-center">
-                <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef2ff] text-[#4338ca]">
-                  <Award size={28} />
+                <div className="mx-auto mb-2 flex items-center justify-center">
+                  <img src="/lj-logo.png" alt="LJ University" className="h-14 w-auto object-contain max-w-[300px]" />
                 </div>
                 <h2 className="font-display text-2xl font-black tracking-tight text-[#0f172a]">
-                  NORTHBRIDGE UNIVERSITY
+                  LJ UNIVERSITY
                 </h2>
                 <p className="mt-0.5 text-xs font-bold uppercase tracking-widest text-[#64748b]">
                   {data.issuingOffice}
@@ -363,7 +360,7 @@ export default function PublicVerifyPage() {
               <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-[#e2e8f0] pt-6 sm:flex-row">
                 <div className="text-center sm:text-left">
                   <p className="text-xs font-bold text-[#0f172a]">Office of the Controller of Examinations</p>
-                  <p className="text-[11px] text-[#64748b]">Northbridge University • Central Academic Registry</p>
+                  <p className="text-[11px] text-[#64748b]">LJ University • Central Academic Registry</p>
                 </div>
                 <div className="text-center sm:text-right">
                   <p className="text-[11px] font-semibold text-[#16a34a]">✓ Digitally Signed & Sealed</p>

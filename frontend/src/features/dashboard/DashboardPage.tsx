@@ -15,7 +15,6 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
-import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
 import EmptyState from '@/components/ui/EmptyState'
 import * as dashboardApi from '@/api/dashboard'
@@ -52,16 +51,11 @@ function SkeletonBlock({ className }: { className: string }) {
   return <div className={`animate-pulse bg-[#e2e8f0] ${className}`} />
 }
 
-const NAME_TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'prof'])
-
-// "Dr. Meera Nair".split(' ')[0] is "Dr." — a title, not a name, and one
-// that already ends in a period, which doubled up with the greeting's own
-// "." into "Good morning, Dr..". Skip a leading title and strip any
-// trailing period so the greeting's period is never duplicated.
-function greetingName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean)
-  const first = parts.find((part, i) => !(i === 0 && NAME_TITLES.has(part.replace(/\.$/, '').toLowerCase())))
-  return (first ?? parts[0] ?? 'there').replace(/\.$/, '')
+function getTimeBasedGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
 }
 
 function timeAgo(iso: string): string {
@@ -116,7 +110,6 @@ function buildKpis(summary: DashboardSummary): KpiTile[] {
 }
 
 export default function DashboardPage() {
-  const { user } = useAuth()
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
@@ -140,7 +133,7 @@ export default function DashboardPage() {
     loadData()
   }, [])
 
-  const firstName = user ? greetingName(user.name) : 'there'
+  const greeting = getTimeBasedGreeting()
   const isStudent = !summary?.students
 
   const kpis = useMemo(() => (summary ? buildKpis(summary) : []), [summary])
@@ -182,7 +175,7 @@ export default function DashboardPage() {
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#4f46e5]">Overview</p>
           <h1 className="font-display text-[32px] font-bold tracking-[-0.04em] text-[#0f172a] sm:text-[38px]">
-            Good morning, {firstName}.
+            {greeting}.
           </h1>
           <p className="mt-2 text-sm font-medium text-[#475569]">Here is what is happening across your academic ecosystem.</p>
         </div>
@@ -403,7 +396,7 @@ export default function DashboardPage() {
         </section>
       </div>
       <footer className="mt-8 flex items-center justify-between text-[10px] text-[#94a3b8]">
-        <span>RuleCraft Academic OS · v1.0.0</span>
+        <span>LJ Result Engine · v1.0.0</span>
         <span className="hidden sm:inline">Data as of {new Date(summary.generatedAt).toLocaleString()}</span>
       </footer>
     </div>

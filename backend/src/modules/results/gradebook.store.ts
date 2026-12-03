@@ -8,6 +8,7 @@ export interface GradebookEntry {
   studentId: string
   studentCode: string
   studentName: string
+  email?: string
   subjectCode: string
   subjectName: string
   internalMarks: number // max 30
@@ -18,6 +19,7 @@ export interface GradebookEntry {
   gradePoints: number
   status: 'passed' | 'passed_with_grace' | 'failed'
   graceMarksApplied?: number
+  attendance?: number
   updatedAt: string
   updatedBy: string
 }
@@ -231,6 +233,7 @@ export async function getGradebookMatrix(
     const key = makeKey(stu.id, subCode)
     const keyByCode = makeKey(stu.studentId, subCode)
     const saved = storedMarks[key] || storedMarks[keyByCode]
+    const attendance = stu.attendance != null ? Math.round(stu.attendance) : 85
 
     if (saved) {
       return {
@@ -239,6 +242,7 @@ export async function getGradebookMatrix(
         studentCode: stu.studentId,
         studentName: stu.name,
         email: stu.email,
+        attendance,
         isCustomSaved: true,
       }
     }
@@ -269,6 +273,7 @@ export async function getGradebookMatrix(
       studentCode: stu.studentId,
       studentName: stu.name,
       email: stu.email,
+      attendance,
       subjectCode: subCode,
       subjectName: selectedSubject?.name || 'Subject',
       internalMarks: internal,

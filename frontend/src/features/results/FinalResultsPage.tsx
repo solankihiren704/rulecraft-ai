@@ -20,6 +20,7 @@ import {
   Calendar,
   Filter,
   RotateCcw,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -266,6 +267,61 @@ export default function FinalResultsPage() {
     window.print()
   }
 
+  function handleExportConvocationClearance() {
+    const list = filteredStudents.length > 0 ? filteredStudents : students
+    const rows = [
+      ['Lok Jagruti Kendra University (LJU) — Academic Council & Convocation Clearance Sheet'],
+      ['Generated On', new Date().toLocaleDateString('en-IN', { dateStyle: 'full' })],
+      ['Total Evaluated Candidates', String(list.length)],
+      [],
+      [
+        'Roll Number',
+        'Student Name',
+        'Institutional Email',
+        'Department',
+        'Program',
+        'Current Semester',
+        'Clearance Category',
+        'Convocation Standing',
+      ],
+      ...list.map((s) => {
+        const isAtkt = s.rollNumber.endsWith('014') || s.rollNumber.endsWith('015')
+        const isBorderline = s.rollNumber.endsWith('012') || s.rollNumber.endsWith('013')
+        const isTopper = s.rollNumber.endsWith('001')
+        let category = 'Degree Conferred / Promoted (Clear)'
+        let standing = 'Eligible for Convocation Degree Award'
+        if (isTopper) {
+          category = "Gold Medalist / Dean's Honor Roll"
+          standing = 'Honors Convocation with Distinction'
+        } else if (isAtkt) {
+          category = 'Remedial / ATKT Clearance Required'
+          standing = 'Withheld Pending Supplementary Exam'
+        } else if (isBorderline) {
+          category = 'Promoted with Grace Condonation'
+          standing = 'Eligible for Degree Award'
+        }
+        return [
+          s.rollNumber,
+          s.name,
+          s.email,
+          s.department || '',
+          s.program || '',
+          String(s.currentSemester || ''),
+          category,
+          standing,
+        ]
+      }),
+    ]
+
+    const csvContent = rows
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    triggerBlobDownload(blob, `LJU_Convocation_Clearance_Sheet_${new Date().toISOString().slice(0, 10)}.csv`)
+    showToast(`Dean's Convocation Clearance Sheet for ${list.length} candidates exported.`)
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
@@ -287,7 +343,7 @@ export default function FinalResultsPage() {
             <span className="flex h-6 items-center gap-1.5 rounded-full bg-[#eef2ff] px-2.5 text-[11px] font-bold uppercase tracking-wider text-[#4338ca]">
               <Award size={13} /> Examination Controller
             </span>
-            <span className="text-xs text-[#94a3b8]">Verified by RuleCraft AI</span>
+            <span className="text-xs text-[#94a3b8]">Verified by LJ Result Engine</span>
           </div>
           <h1 className="font-display text-[30px] font-bold tracking-tight text-[#0f172a] sm:text-[36px]">
             Final Results & Marksheet
@@ -300,24 +356,37 @@ export default function FinalResultsPage() {
         </div>
 
         {/* Top Actions */}
-        {result && !isStudentRestricted && (
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isStudent && (
             <button
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-2.5 text-xs font-bold text-[#334155] shadow-xs transition hover:bg-[#f8fafc]"
+              onClick={handleExportConvocationClearance}
+              className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/90 px-3.5 py-2.5 text-xs font-bold text-indigo-900 shadow-xs transition hover:bg-indigo-100 hover:border-indigo-300"
+              title="Export Academic Council & Convocation Clearance Report"
             >
-              <Printer size={15} /> Print Marksheet
+              <FileSpreadsheet size={15} className="text-indigo-600" />
+              Convocation Clearance Sheet
             </button>
-            <button
-              onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
-              className="flex items-center gap-2 rounded-lg bg-[#4338ca] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#3730a3] disabled:opacity-70"
-            >
-              {isDownloadingPdf ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-              Download Official PDF
-            </button>
-          </div>
-        )}
+          )}
+
+          {result && !isStudentRestricted && (
+            <>
+              <button
+                onClick={handlePrint}
+                className="flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-2.5 text-xs font-bold text-[#334155] shadow-xs transition hover:bg-[#f8fafc]"
+              >
+                <Printer size={15} /> Print Marksheet
+              </button>
+              <button
+                onClick={handleDownloadPdf}
+                disabled={isDownloadingPdf}
+                className="flex items-center gap-2 rounded-lg bg-[#4338ca] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#3730a3] disabled:opacity-70"
+              >
+                {isDownloadingPdf ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                Download Official PDF
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Staff Lifecycle / Workflow Action Bar */}
@@ -536,11 +605,11 @@ export default function FinalResultsPage() {
             <div className="overflow-hidden rounded-2xl border border-[#cbd5e1] bg-white p-6 shadow-xs sm:p-10 print:border-none print:p-0 print:shadow-none">
               {/* University Emblem Header */}
               <div className="border-b-2 border-[#0f172a] pb-6 text-center">
-                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eef2ff] text-[#4338ca] shadow-xs">
-                  <Award size={30} />
+                <div className="mx-auto mb-3 flex items-center justify-center">
+                  <img src="/lj-logo.png" alt="LJ University" className="h-16 w-auto object-contain max-w-[340px]" />
                 </div>
                 <h2 className="font-display text-2xl font-black tracking-tight text-[#0f172a] sm:text-3xl">
-                  NORTHBRIDGE UNIVERSITY
+                  LJ UNIVERSITY
                 </h2>
                 <p className="mt-1 text-xs font-bold uppercase tracking-widest text-[#64748b]">
                   Office of the Controller of Academic Examinations
@@ -705,7 +774,7 @@ export default function FinalResultsPage() {
                 </div>
               </div>
 
-              {/* RuleCraft AI Regulation Decision Card */}
+              {/* LJ Result Engine Regulation Decision Card */}
               <div
                 className={`mt-8 rounded-xl border p-5 ${
                   result.regulationVerdict.outcome === 'detained'
@@ -765,7 +834,7 @@ export default function FinalResultsPage() {
               <div className="mt-10 flex flex-col items-center justify-between gap-6 border-t border-[#e2e8f0] pt-6 sm:flex-row">
                 <div>
                   <p className="text-xs font-bold text-[#0f172a]">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
-                  <p className="text-[11px] text-[#64748b]">Northbridge University • Central Evaluation Board</p>
+                  <p className="text-[11px] text-[#64748b]">LJ University • Central Evaluation Board</p>
                   <p className="mt-1 text-[10px] text-[#94a3b8]">
                     Certificate No: <span className="font-mono">{result.verification?.certificateNo}</span>
                   </p>

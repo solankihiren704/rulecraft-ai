@@ -10,6 +10,7 @@ import {
 import {
   getWorkflowStatus,
   transitionWorkflow,
+  publishResultsAndNotifyBatch,
 } from './results.workflow'
 
 export const resultsWorkflowRouter = Router()
@@ -40,7 +41,7 @@ publicVerifyRouter.get('/verify/:token', async (req: Request, res: Response) => 
     data: {
       verified: true,
       verifiedAt: new Date().toISOString(),
-      institution: 'Northbridge University',
+      institution: 'LJ University',
       issuingOffice: 'Office of the Controller of Examinations',
       token,
       certificateNo: result.verification.certificateNo,
@@ -108,6 +109,28 @@ resultsWorkflowRouter.post('/workflow/transition', async (req: Request, res: Res
     success: true,
     message: `Result publishing workflow successfully updated to ${record.status.toUpperCase()}.`,
     data: record,
+  })
+})
+
+resultsWorkflowRouter.post('/workflow/publish-and-notify', async (req: Request, res: Response) => {
+  const { programId = 'all', notes } = req.body
+  const user = req.user!
+
+  if (user.role !== 'registrar' && user.role !== 'super_admin') {
+    throw new ApiError(403, 'Only the Registrar or Super Admin can publish results and dispatch batch notifications.')
+  }
+
+  const result = await publishResultsAndNotifyBatch({
+    programId,
+    notes,
+    user,
+  })
+
+  res.json({
+    success: true,
+    message: `Official semester results published! Batch notifications dispatched to ${result.dispatchSummary.notifiedCount} students and faculty.`,
+    data: result.workflow,
+    dispatchSummary: result.dispatchSummary,
   })
 })
 

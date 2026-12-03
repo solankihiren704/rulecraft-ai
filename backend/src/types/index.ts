@@ -62,6 +62,7 @@ export interface Student {
   gpa: number
   attendance?: number
   enrollDate: string
+  userId?: string | null
 }
 
 export type RegulationStatus = 'draft' | 'review' | 'published' | 'archived'

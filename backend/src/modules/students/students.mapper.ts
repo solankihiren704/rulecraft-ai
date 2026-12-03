@@ -14,5 +14,6 @@ export function toStudent(row: PrismaStudent): Student {
     gpa: row.gpa,
     attendance: row.attendance ?? 85,
     enrollDate: toDateOnly(row.enrollDate),
+    userId: row.userId ?? null,
   }
 }

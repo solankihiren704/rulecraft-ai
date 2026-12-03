@@ -1,0 +1,259 @@
+================================================================================
+           RULECRAFT AI / LJ RESULT ENGINE - COMPLETE PROMPTS CATALOG
+================================================================================
+Lok Jagruti Kendra University (LJU) Examination & Academic Regulation Engine
+All System Prompts, Feature Specifications, AI Engine Prompts & Rule Prompts
+================================================================================
+
+TABLE OF CONTENTS:
+1. System Overview & Core Architecture Prompts (Project Genesis)
+2. AI Engine Prompts (Google Gemini & Grounded Academic Intelligence)
+   - 2.1 AI Academic Policy Assistant System Prompt
+   - 2.2 Natural Language to Rule AST Compiler Prompt
+3. Context-Aware Route Prompts (UI Floating Assistant Bubble)
+4. Natural Language Academic Policy Prompts (Supported by Rule Generator)
+5. Module-by-Module Feature Specification Prompts (How the Project was Built)
+   - 5.1 Multi-Role Authentication & Access Control (RBAC)
+   - 5.2 Academic Structure & Bulk CSV Import
+   - 5.3 Deterministic Rule Engine & AST Condition Trees
+   - 5.4 Heuristic Rule Conflict Detection
+   - 5.5 Regulation Version Diff & Snapshots
+   - 5.6 Batch Simulation & Student Eligibility Verification
+   - 5.7 Gradebook, 4-Stage Result Publishing & QR Verification
+   - 5.8 Embedded PostgreSQL Database & Dev Environment
+6. Developer Quick Commands & Prompts
+
+
+================================================================================
+1. SYSTEM OVERVIEW & CORE ARCHITECTURE PROMPTS
+================================================================================
+
+[PROMPT 1.1: Project Vision & Core Specification]
+"Build RuleCraft AI (LJ Result Engine) — an enterprise-grade academic regulation
+builder, deterministic rule engine, and examination result processing portal
+custom-tailored for Lok Jagruti Kendra University (LJ University).
+The system must support:
+1. Multi-tier academic hierarchy: University -> Departments -> Programs -> Semesters -> Subjects.
+2. 5-Tier Role-Based Access Control: Super Admin, Registrar, Department HOD, Faculty, Student.
+3. Declarative Academic Regulations & Rule Engine: Condition trees supporting AND/OR logic,
+   comparison operators (gte, lte, eq, neq, gt, lt), and fields like attendance %, marks,
+   active backlogs, CGPA, credits, and medical condonation.
+4. Heuristic Rule Conflict Detector: Flags self-contradictory rules or contradictory rule pairs.
+5. Regulation Version Diff: Compares two regulation versions by metadata and condition tree ASTs.
+6. Student Eligibility Simulation: Real-time and batch evaluation of students against active rules.
+7. End-to-End Gradebook & Results Workflow: 4-stage lifecycle (Draft -> Under Review -> Approved -> Published).
+8. Public QR Code Result Verification: Tamper-evident verification page accessible without login.
+9. Built-in Local Database: Zero-external-dependency embedded PostgreSQL instance on port 55432."
+
+
+================================================================================
+2. AI ENGINE PROMPTS (IMPLEMENTED IN BACKEND)
+================================================================================
+
+--------------------------------------------------------------------------------
+2.1 AI Academic Policy Assistant System Prompt
+Location: backend/src/modules/ai/ai.service.ts -> askAiAssistant()
+--------------------------------------------------------------------------------
+"You are LJ Result Engine, the official intelligent academic advisor and examination
+intelligence system for LJ University.
+You provide precise, polite, authoritative answers regarding university academic regulations,
+attendance criteria, grading scales (10-point scale: O=10, A+=9, A=8, B+=7, B=6, C=5, F=0),
+passing thresholds (40%), grace marks (up to 8 marks), and ATKT promotion (maximum 2 backlogs).
+Active Regulations in System:
+{{LIVEDB_REGULATIONS_LIST}}
+User role: {{CURRENT_USER_ROLE}}.
+Always format responses cleanly in markdown with bullet points. Be concise and authoritative.
+
+User Question: {{USER_INPUT_MESSAGE}}"
+
+--------------------------------------------------------------------------------
+2.2 Natural Language to Rule AST Compiler Prompt
+Location: backend/src/modules/ai/ai.service.ts -> generateRuleFromPrompt()
+--------------------------------------------------------------------------------
+"You are an academic rule engine compiler. Parse this requirement into strict JSON.
+Requirement: \"{{NATURAL_LANGUAGE_RULE_PROMPT}}\"
+
+Respond with ONLY valid JSON (no markdown fences, no explanation outside JSON):
+{
+  \"name\": \"Short descriptive rule title\",
+  \"type\": \"attendance\" | \"passing\" | \"grading\" | \"promotion\" | \"backlog\" | \"grace_marks\",
+  \"outcome\": \"e.g. ELIGIBLE_FOR_EXAM or PASSED or GRADE_A or PROMOTED\",
+  \"conditionTree\": {
+    \"type\": \"group\",
+    \"operator\": \"AND\" | \"OR\",
+    \"children\": [
+      {
+        \"type\": \"condition\",
+        \"field\": \"attendancePercent\" | \"marks\" | \"cgpa\" | \"gpa\" | \"activeBacklogs\" | \"credits\" | \"shortfallMarks\" | \"medicalCertificate\",
+        \"operator\": \"gte\" | \"lte\" | \"gt\" | \"lt\" | \"eq\" | \"neq\",
+        \"value\": \"threshold\"
+      }
+    ]
+  },
+  \"explanation\": \"Summary of rule logic\"
+}"
+
+
+================================================================================
+3. CONTEXT-AWARE ROUTE PROMPTS (UI FLOATING AI ASSISTANT BUBBLE)
+Location: frontend/src/components/AiAssistantBubble.tsx
+================================================================================
+
+The floating AI Assistant bubble analyzes the current page URL and offers tailored quick-prompts:
+
+A. DEFAULT / GLOBAL PROMPTS:
+   • "Draft a rule requiring 75% attendance to sit for exams."
+   • "Explain why a student with 4 backlogs is not eligible for promotion."
+   • "Summarize the Academic Performance Policy 2024 in 3 bullet points."
+
+B. STUDENTS PAGE PROMPTS (Route: /students):
+   • "Explain why a student with 4 backlogs is not eligible for promotion."
+   • "Draft a rule requiring a minimum GPA to remain active."
+   • "Summarize the Academic Performance Policy 2024 in 3 bullet points."
+
+C. RULE ENGINE & REGULATIONS PROMPTS (Routes: /rule-engine, /regulations):
+   • "Draft a rule requiring 75% attendance to sit for exams."
+   • "Are there any conflicting rules between attendance and grace marks?"
+   • "Explain why a student with 4 backlogs is not eligible for promotion."
+
+D. SIMULATOR PAGE PROMPTS (Route: /simulator):
+   • "Explain why a student with 4 backlogs is not eligible for promotion."
+   • "Draft a rule requiring 75% attendance to sit for exams."
+   • "Summarize the Academic Performance Policy 2024 in 3 bullet points."
+
+E. REPORTS PAGE PROMPTS (Route: /reports):
+   • "Summarize the Academic Performance Policy 2024 in 3 bullet points."
+   • "Explain why a student with 4 backlogs is not eligible for promotion."
+
+
+================================================================================
+4. NATURAL LANGUAGE ACADEMIC POLICY PROMPTS (RULE GENERATOR EXAMPLES)
+Location: frontend/src/features/regulations/RuleBuilderModal.tsx
+================================================================================
+
+These prompts can be typed directly into the Google Gemini AI Rule Generator bar:
+
+1. ATTENDANCE ELIGIBILITY:
+   • "Students need at least 75% attendance to sit for final semester exams"
+   • "Minimum 75% attendance required, or 65% with a valid medical certificate"
+   • "Require 80% lab attendance for practical examination eligibility"
+
+2. PASSING CRITERIA:
+   • "A student must secure a minimum of 40% marks in theory to pass the course"
+   • "Candidate must achieve at least 50 marks in university end-semester examination"
+   • "Passing score threshold is 45% in core engineering subjects"
+
+3. GRACE MARKS & CONDONATION:
+   • "Award up to 5 grace marks if the candidate has at least 75% attendance"
+   • "Up to 8 condonation marks for borderline students who need 5 or fewer marks to pass"
+   • "Allow 3 grace marks across theory exams for sports quota students"
+
+4. PROMOTION & ATKT (ALLOWED TO KEEP TERMS):
+   • "Students can be promoted to next year if they have no more than 2 active backlogs and CGPA >= 4.5"
+   • "Promote student to Semester 5 only if active backlogs are 0"
+   • "Maximum 3 backlogs permitted for provisional promotion to subsequent academic year"
+
+5. GRADING & DISTINCTION:
+   • "Award Grade A Distinction for marks at or above 80"
+   • "Award Outstanding Grade O for student securing 90% or higher"
+   • "CGPA 8.5 or higher receives First Class with Distinction"
+
+
+================================================================================
+5. MODULE-BY-MODULE FEATURE SPECIFICATION PROMPTS
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 Multi-Role Authentication & Access Control (RBAC) Prompt
+--------------------------------------------------------------------------------
+"Create a JWT-based authentication system with rotating single-use refresh cookies
+and server-side RBAC middleware. Support 5 roles:
+- super_admin: Full system control across all departments.
+- registrar: University-wide result publishing and regulation sign-off.
+- hod: Scoped to their department; can approve department results and manage faculty.
+- faculty: Scoped to their department; can input marks and view department courses.
+- student: Read-only access scoped strictly to their own student record and results."
+
+--------------------------------------------------------------------------------
+5.2 Academic Structure & Hierarchy Management Prompt
+--------------------------------------------------------------------------------
+"Create an Academic Structure module for LJ University with:
+1. Visual hierarchy map: Department -> Programs -> Semesters -> Subjects.
+2. Bulk CSV import wizard with dry-run validation: validate foreign keys, subject codes,
+   and semester sequence before database insertion.
+3. Credit distribution breakdown and department-scoped filtering."
+
+--------------------------------------------------------------------------------
+5.3 Deterministic Rule Engine & AST Condition Trees Prompt
+--------------------------------------------------------------------------------
+"Build a deterministic rule execution engine (backend/src/rule-engine) that evaluates
+academic rules structured as Abstract Syntax Tree (AST) condition groups.
+Support recursive AND/OR nodes and comparison operators (gte, lte, eq, neq, gt, lt).
+The engine must produce a detailed execution trace showing which conditions passed,
+which failed, and the final eligibility outcome without hallucination."
+
+--------------------------------------------------------------------------------
+5.4 Heuristic Rule Conflict Detection Prompt
+--------------------------------------------------------------------------------
+"Implement a heuristic rule contradiction detector for academic regulations.
+Convert rule condition trees into Disjunctive Normal Form (OR-of-AND clauses)
+and analyze same-field pairs for mutually exclusive constraints (e.g., attendance >= 75
+vs attendance <= 70, or equality conflicts). Warn administrators prior to publishing
+a regulation if any rules can never be simultaneously satisfied."
+
+--------------------------------------------------------------------------------
+5.5 Regulation Version Diff & Snapshots Prompt
+--------------------------------------------------------------------------------
+"Implement regulation versioning with immutable JSON snapshots captured on creation,
+approval, and cloning. Build a visual version diff viewer that compares two snapshots,
+highlighting modified metadata, added rules, deleted rules, and condition tree diffs."
+
+--------------------------------------------------------------------------------
+5.6 Batch Simulation & Student Eligibility Verification Prompt
+--------------------------------------------------------------------------------
+"Create a batch simulation engine capable of evaluating hundreds of students against
+active regulation rules in parallel. Group results into Eligible, Borderline, and
+Ineligible cohorts, generate actionable AI summaries, and support bulk CSV/Excel exports."
+
+--------------------------------------------------------------------------------
+5.7 Gradebook, 4-Stage Result Publishing & QR Verification Prompt
+--------------------------------------------------------------------------------
+"Build an end-to-end Gradebook and Result Processing module:
+1. Matrix grid for internal marks (30) and end-sem marks (70).
+2. UGC 10-point letter grade calculation and real-time SGPA calculation.
+3. 4-Stage Audited Workflow: Draft -> Under Review -> Approved -> Published.
+4. Tamper-evident cryptographic QR code on marksheets linking to /verify/:id."
+
+--------------------------------------------------------------------------------
+5.8 Embedded PostgreSQL Database Prompt
+--------------------------------------------------------------------------------
+"Develop a zero-config, disposable embedded PostgreSQL manager using embedded-postgres.
+Configure it to run on port 55432 with persistent storage in backend/.local-pgdata,
+creating the rulecraft_ai database automatically so developers do not need Docker
+or system-level PostgreSQL installed."
+
+
+================================================================================
+6. DEVELOPER QUICK COMMANDS & LIFECYCLE
+================================================================================
+
+1. Start Local Database:
+   node scripts/local-db.mjs start     (or: npm run db:start)
+
+2. Stop Local Database:
+   node scripts/local-db.mjs stop      (or: npm run db:stop)
+
+3. Start Backend Dev Server:
+   npm run dev:backend                (runs Express API on port 4000)
+
+4. Start Frontend Dev Server:
+   npm run dev:frontend               (runs Vite React app on port 5173)
+
+5. Run Database Migrations & Seeds:
+   npm run db:deploy --workspace=backend
+   npm run db:seed --workspace=backend
+
+6. Run Vitest Unit Tests:
+   npm run test:backend
+   npm run test:frontend
+================================================================================

@@ -152,7 +152,7 @@ export default function TargetCalculator({ initialData }: TargetCalculatorProps)
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#c7d2fe]/60 px-2.5 py-0.5 text-[11px] font-black uppercase text-[#3730a3]">
                 <Sparkles size={12} />
-                RuleCraft What-If Simulator
+                LJ Result Engine What-If Simulator
               </div>
               <h2 className="mt-0.5 font-display text-lg font-black text-[#0f172a]">
                 Target CGPA & Exam Score Planner
@@ -422,7 +422,7 @@ export default function TargetCalculator({ initialData }: TargetCalculatorProps)
       <div className="flex items-start gap-2.5 rounded-xl border border-[#bae6fd] bg-[#f0f9ff] p-4 text-xs text-[#0369a1]">
         <HelpCircle size={18} className="shrink-0 text-[#0284c7]" />
         <p className="leading-relaxed">
-          <span className="font-bold">Grading Scheme:</span> O (90-100%, 10 pts) • A+ (80-89%, 9 pts) • A (70-79%, 8 pts) • B+ (60-69%, 7 pts) • B (50-59%, 6 pts) • C (40-49%, 5 pts) • F (&lt;40%, 0 pts). Calculations follow Northbridge University credit-weighted GPA regulations.
+          <span className="font-bold">Grading Scheme:</span> O (90-100%, 10 pts) • A+ (80-89%, 9 pts) • A (70-79%, 8 pts) • B+ (60-69%, 7 pts) • B (50-59%, 6 pts) • C (40-49%, 5 pts) • F (&lt;40%, 0 pts). Calculations follow LJ University credit-weighted GPA regulations.
         </p>
       </div>
     </div>

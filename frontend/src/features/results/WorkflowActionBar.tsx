@@ -10,10 +10,15 @@ import {
   ChevronDown,
   Clock,
   ShieldAlert,
+  BellRing,
+  Bell,
+  Sparkles,
+  CheckCheck,
 } from 'lucide-react'
 import type { ResultWorkflowRecord, ResultWorkflowStatus } from '@/api/students'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
+import Modal from '@/components/ui/Modal'
 import * as studentsApi from '@/api/students'
 
 interface WorkflowActionBarProps {
@@ -60,6 +65,9 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
   const { showToast } = useToast()
   const [loading, setLoading] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [notifyModalOpen, setNotifyModalOpen] = useState(false)
+  const [isPublishingAndNotifying, setIsPublishingAndNotifying] = useState(false)
+  const [customNotes, setCustomNotes] = useState('')
 
   if (!workflow || !user || user.role === 'student') {
     return null
@@ -68,9 +76,10 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
   const cfg = statusConfig[workflow.status] ?? statusConfig.draft
   const StatusIcon = cfg.icon
 
+  const isRegistrarOrSuperAdmin = user.role === 'registrar' || user.role === 'super_admin'
   const canSubmit = (user.role === 'faculty' || user.role === 'hod' || user.role === 'registrar' || user.role === 'super_admin') && workflow.status === 'draft'
   const canApprove = (user.role === 'hod' || user.role === 'registrar' || user.role === 'super_admin') && workflow.status === 'under_review'
-  const canPublish = (user.role === 'registrar' || user.role === 'super_admin') && workflow.status !== 'published'
+  const canPublish = isRegistrarOrSuperAdmin && workflow.status !== 'published'
   const canRevert = (user.role === 'hod' || user.role === 'registrar' || user.role === 'super_admin') && workflow.status !== 'draft'
 
   async function handleTransition(action: 'submit' | 'approve' | 'publish' | 'revert') {
@@ -86,6 +95,27 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
       showToast('Failed to update result workflow status.', 'error')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handlePublishAndNotify() {
+    setIsPublishingAndNotifying(true)
+    try {
+      const res = await studentsApi.publishAndNotifyBatch({
+        programId: workflow?.programId || 'all',
+        notes: customNotes.trim() || undefined,
+      })
+      onWorkflowUpdated(res.workflow)
+      showToast(
+        `✨ Results published and alert notifications dispatched to ${res.dispatchSummary.notifiedCount} students and faculty!`,
+        'success'
+      )
+      setNotifyModalOpen(false)
+      setCustomNotes('')
+    } catch {
+      showToast('Failed to dispatch batch result release.', 'error')
+    } finally {
+      setIsPublishingAndNotifying(false)
     }
   }
 
@@ -138,19 +168,31 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
 
           {canPublish && (
             <button
-              onClick={() => handleTransition('publish')}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1e293b]"
+              onClick={() => setNotifyModalOpen(true)}
+              disabled={loading || isPublishingAndNotifying}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:from-emerald-700 hover:to-indigo-800 hover:shadow-md"
             >
-              {loading ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
-              <span>Publish to Students</span>
+              <BellRing size={14} className="animate-pulse text-emerald-200" />
+              <span>Release &amp; Notify Cohort</span>
+            </button>
+          )}
+
+          {workflow.status === 'published' && isRegistrarOrSuperAdmin && (
+            <button
+              onClick={() => setNotifyModalOpen(true)}
+              disabled={loading || isPublishingAndNotifying}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 shadow-2xs hover:bg-indigo-100 transition"
+              title="Dispatch notification alerts to student portal"
+            >
+              <Bell size={13} className="text-indigo-600" />
+              <span>Dispatch Student Alerts</span>
             </button>
           )}
 
           {canRevert && (
             <button
               onClick={() => handleTransition('revert')}
-              disabled={loading}
+              disabled={loading || isPublishingAndNotifying}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f8fafc]"
               title="Roll back status"
             >
@@ -170,6 +212,98 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
           </button>
         </div>
       </div>
+
+      {/* Confirmation & Notification Dispatch Modal */}
+      <Modal
+        open={notifyModalOpen}
+        onClose={() => setNotifyModalOpen(false)}
+        title="Batch Marksheet Release & Student Notifications"
+        description="Publish certified examination results and instantly dispatch real-time in-app portal alerts across the student cohort."
+        widthClassName="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          {/* Target Summary Pill */}
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3.5 text-indigo-950">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-bold text-xs">Target Academic Cohort</span>
+              <span className="rounded-full bg-indigo-200/80 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                {workflow.semesterName || 'All Semesters'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600">
+              Certifying authority: <strong>Office of the Controller of Examinations (Prof. Neha Iyer)</strong>
+            </p>
+          </div>
+
+          {/* In-App Notification Preview */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+              <Sparkles size={12} className="text-indigo-600" />
+              <span>Student In-App Notification Card Preview</span>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <p className="font-bold text-emerald-950">🎓 Official Semester Results Released — LJ University</p>
+              </div>
+              <p className="mt-1 text-[11px] text-emerald-800 leading-relaxed">
+                Your official semester marksheet and verified QR credential for {workflow.semesterName} have been certified and published by the Controller of Examinations. SGPA &amp; regulation status are now updated.
+              </p>
+              <div className="mt-2 flex items-center justify-between text-[10px] text-emerald-700">
+                <span className="inline-flex items-center gap-1 font-semibold">
+                  <CheckCheck size={12} /> Broadcast to Student Accounts
+                </span>
+                <span className="font-mono">Just now</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Custom Release Note */}
+          <div>
+            <label htmlFor="dispatch-note" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              Official Endorsement / Release Note (Optional)
+            </label>
+            <input
+              id="dispatch-note"
+              type="text"
+              placeholder="e.g. Approved and certified by Central Academic Council on Oct 2026..."
+              value={customNotes}
+              onChange={(e) => setCustomNotes(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-2xs outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setNotifyModalOpen(false)}
+              disabled={isPublishingAndNotifying}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handlePublishAndNotify}
+              disabled={isPublishingAndNotifying}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-700 px-5 py-2 text-xs font-bold text-white shadow-sm hover:from-emerald-700 hover:to-indigo-800 transition disabled:opacity-70"
+            >
+              {isPublishingAndNotifying ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Dispatching Alerts...</span>
+                </>
+              ) : (
+                <>
+                  <BellRing size={14} />
+                  <span>Confirm Release &amp; Dispatch Alerts</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* History Drawer */}
       {showHistory && (

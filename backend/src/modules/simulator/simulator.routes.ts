@@ -14,12 +14,37 @@ simulatorRouter.use(authenticate)
 simulatorRouter.post('/run', validate({ body: runSimulationSchema }), controller.run)
 simulatorRouter.get('/history', validate({ query: listHistoryQuerySchema }), controller.history)
 
-// Batch is a staff bulk-operations tool (checking a whole cohort at once),
-// not something a single student self-service checks, so it's gated
-// tighter than /run — everyone but the student role, same as Reports.
+// Batch bulk-operations tool:
+// 1. Synchronous endpoint (optimized with batch queries & audit logging)
 simulatorRouter.post(
   '/batch',
   authorize('super_admin', 'registrar', 'hod', 'faculty'),
   validate({ body: batchSimulationSchema }),
   controller.batch,
+)
+
+// 2. Asynchronous job queue endpoints for large cohorts (>1,000 candidates)
+simulatorRouter.post(
+  '/batch/jobs',
+  authorize('super_admin', 'registrar', 'hod', 'faculty'),
+  validate({ body: batchSimulationSchema }),
+  controller.createBatchJob,
+)
+
+simulatorRouter.get(
+  '/batch/jobs',
+  authorize('super_admin', 'registrar', 'hod', 'faculty'),
+  controller.listBatchJobs,
+)
+
+simulatorRouter.get(
+  '/batch/jobs/:id',
+  authorize('super_admin', 'registrar', 'hod', 'faculty'),
+  controller.getBatchJob,
+)
+
+simulatorRouter.get(
+  '/batch/jobs/:id/stream',
+  authorize('super_admin', 'registrar', 'hod', 'faculty'),
+  controller.streamBatchJobProgress,
 )

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  Award,
   BookOpenCheck,
   Building2,
   FileBarChart,
@@ -9,6 +10,8 @@ import {
   GraduationCap,
   LayoutDashboard,
   Search,
+  TableProperties,
+  Trophy,
   Users,
 } from 'lucide-react'
 import * as studentsApi from '@/api/students'
@@ -26,13 +29,16 @@ interface CommandItem {
 
 const pageCommands: CommandItem[] = [
   { id: 'page-dashboard', group: 'Pages', label: 'Command center', icon: LayoutDashboard, path: '/' },
-  { id: 'page-students', group: 'Pages', label: 'Students', icon: GraduationCap, path: '/students' },
-  { id: 'page-structure', group: 'Pages', label: 'Academic structure', icon: Building2, path: '/academic-structure' },
-  { id: 'page-regulations', group: 'Pages', label: 'Regulations', icon: BookOpenCheck, path: '/regulations' },
-  { id: 'page-rules', group: 'Pages', label: 'Rule engine', icon: GitBranch, path: '/rule-engine' },
-  { id: 'page-simulator', group: 'Pages', label: 'Simulator', icon: FlaskConical, path: '/simulator' },
-  { id: 'page-users', group: 'Pages', label: 'Users & roles', icon: Users, path: '/users' },
-  { id: 'page-reports', group: 'Pages', label: 'Reports', icon: FileBarChart, path: '/reports' },
+  { id: 'page-structure', group: 'Pages', label: 'Academic structure', detail: 'Departments, Programs & Courses', icon: Building2, path: '/academic-structure' },
+  { id: 'page-regulations', group: 'Pages', label: 'Regulation Studio', detail: 'Ordinances & Pass Criteria', icon: BookOpenCheck, path: '/regulations' },
+  { id: 'page-students', group: 'Pages', label: 'Students', detail: 'Student Directory & Profiles', icon: GraduationCap, path: '/students' },
+  { id: 'page-gradebook', group: 'Pages', label: 'Gradebook', detail: 'Continuous Evaluation & Marks Entry', icon: TableProperties, path: '/gradebook' },
+  { id: 'page-results', group: 'Pages', label: 'Final results', detail: 'Result Compilation & Moderation', icon: Award, path: '/results' },
+  { id: 'page-ranks', group: 'Pages', label: 'University ranks', detail: "Toppers & Dean's Honor Roll", icon: Trophy, path: '/ranks' },
+  { id: 'page-reports', group: 'Pages', label: 'Reports', detail: 'Institutional Audit & Analytics', icon: FileBarChart, path: '/reports' },
+  { id: 'page-users', group: 'Pages', label: 'Users & roles', detail: 'Faculty & Administrative Roles', icon: Users, path: '/users' },
+  { id: 'page-rules', group: 'Pages', label: 'Rule engine', detail: 'Global Rules Directory', icon: GitBranch, path: '/regulations?tab=rules' },
+  { id: 'page-simulator', group: 'Pages', label: 'Simulator', detail: 'Verification Sandbox', icon: FlaskConical, path: '/regulations?tab=simulator' },
 ]
 
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {

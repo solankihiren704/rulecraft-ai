@@ -7,6 +7,8 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
+  Sliders,
   Loader2,
   BookOpen,
   ShieldCheck,
@@ -57,6 +59,7 @@ export default function GradebookPage() {
   // Editable rows state
   const [rows, setRows] = useState<GradebookStudentRow[]>([])
   const [isDirty, setIsDirty] = useState(false)
+  const [liveRegulationCheck, setLiveRegulationCheck] = useState(true)
 
   // Load Gradebook
   async function loadGradebook(progId?: string, semId?: string, subCode?: string) {
@@ -376,7 +379,19 @@ export default function GradebookPage() {
         </div>
 
         {/* Quick Tools */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setLiveRegulationCheck((prev) => !prev)}
+            title="Toggle live LJ University regulation evaluation (attendance thresholds, pass/fail criteria, grace eligibility)"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              liveRegulationCheck
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs'
+                : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+            }`}
+          >
+            <Sliders size={13} className={liveRegulationCheck ? 'text-indigo-600' : 'text-slate-400'} />
+            <span>⚡ LJ Regulation Check: {liveRegulationCheck ? 'ON' : 'OFF'}</span>
+          </button>
           <button
             onClick={applyGraceToAll}
             title="Automatically condone borderline students scoring 35-39 to 40 per university grace rules"
@@ -394,6 +409,18 @@ export default function GradebookPage() {
           </button>
         </div>
       </div>
+
+      {liveRegulationCheck && (
+        <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/50 to-white px-4 py-2.5 text-xs text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center gap-2 font-medium">
+            <span className="flex h-2 w-2 rounded-full bg-indigo-600 animate-pulse" />
+            <span><strong>LJ University Regulation Engine Active:</strong> Enforcing 75% attendance threshold (condonable to 65% with Dean approval), 40% minimum pass score, and up to 5 grace marks.</span>
+          </div>
+          <span className="font-mono text-[11px] font-bold text-indigo-700 uppercase tracking-wide">
+            AP-2024 Policy
+          </span>
+        </div>
+      )}
 
       {/* Table search & status filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -444,12 +471,14 @@ export default function GradebookPage() {
               <thead className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="py-3.5 pl-6 pr-2">Student</th>
+                  <th className="px-3 py-3.5 text-center">Attendance</th>
                   <th className="px-3 py-3.5 text-center">Internal (/30)</th>
                   <th className="px-3 py-3.5 text-center">Mid-Sem (/20)</th>
                   <th className="px-3 py-3.5 text-center">End-Sem (/50)</th>
                   <th className="px-3 py-3.5 text-center">Total (/100)</th>
                   <th className="px-3 py-3.5 text-center">Grade</th>
                   <th className="px-3 py-3.5 text-center">Status</th>
+                  {liveRegulationCheck && <th className="px-3 py-3.5 text-center">LJ Regulation Audit</th>}
                   <th className="py-3.5 pl-2 pr-6 text-right">Audit</th>
                 </tr>
               </thead>
@@ -470,6 +499,35 @@ export default function GradebookPage() {
                             </p>
                           </div>
                         </div>
+                      </td>
+
+                      {/* Attendance */}
+                      <td className="px-3 py-3.5 text-center">
+                        {(() => {
+                          const att = stu.attendance != null ? stu.attendance : 85
+                          const isDetained = att < 65
+                          const isShortage = att >= 65 && att < 75
+                          return (
+                            <span
+                              title={
+                                isDetained
+                                  ? 'Attendance below 65% — Detained per regulation'
+                                  : isShortage
+                                  ? 'Shortage between 65%-74% — Requires medical condonation'
+                                  : 'Attendance >= 75% — Eligible'
+                              }
+                              className={`inline-block font-mono text-xs font-bold rounded-md px-2 py-0.5 border ${
+                                isDetained
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : isShortage
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {att}%
+                            </span>
+                          )
+                        })()}
                       </td>
 
                       {/* Internal Input (/30) */}
@@ -544,6 +602,48 @@ export default function GradebookPage() {
                           </span>
                         )}
                       </td>
+
+                      {/* LJ Regulation Audit */}
+                      {liveRegulationCheck && (
+                        <td className="px-3 py-3.5 text-center">
+                          {(() => {
+                            const att = stu.attendance != null ? stu.attendance : 85
+                            if (att < 65) {
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                  <AlertTriangle size={11} /> Detained
+                                </span>
+                              )
+                            }
+                            if (att < 75) {
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                  <AlertCircle size={11} /> Needs Condonation
+                                </span>
+                              )
+                            }
+                            if (stu.status === 'passed_with_grace') {
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 border border-purple-200 px-2 py-0.5 text-[10px] font-bold text-purple-700">
+                                  <Sparkles size={11} /> Grace Pass
+                                </span>
+                              )
+                            }
+                            if (stu.status === 'failed') {
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                  <AlertCircle size={11} /> Fail (Remedial)
+                                </span>
+                              )
+                            }
+                            return (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                <CheckCircle2 size={11} /> Eligible & Passed
+                              </span>
+                            )
+                          })()}
+                        </td>
+                      )}
 
                       {/* Audit */}
                       <td className="py-3.5 pl-2 pr-6 text-right">

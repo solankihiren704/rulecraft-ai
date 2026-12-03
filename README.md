@@ -55,7 +55,7 @@ engine.
 ## Architecture
 
 ```text
-rulecraft-ai/
+result-engine/
 ├── frontend/     React + Vite SPA — talks to the backend only over REST (/api)
 ├── backend/      Express API — auth, rule engine, AI abstraction, reports
 ├── docs/         docs/architecture/roadmap.md has real module status; api/, database/, diagrams/ are still empty
@@ -81,8 +81,8 @@ rule engine (`backend/src/rule-engine`), so an administrator can change
 ## Installation
 
 ```bash
-git clone <your-repo-url> rulecraft-ai
-cd rulecraft-ai
+git clone <your-repo-url> "Result Engine"
+cd "Result Engine"
 npm install
 ```
 

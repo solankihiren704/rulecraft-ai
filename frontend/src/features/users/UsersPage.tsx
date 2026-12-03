@@ -199,7 +199,7 @@ export default function UsersPage() {
         )}
       </div>
 
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <div className="flex items-center gap-2 border-b border-[#cbd5e1] px-3 py-2 text-[#64748b]">
             <Search size={16} />
@@ -367,7 +367,7 @@ export default function UsersPage() {
       <ConfirmDialog
         open={!!deletingUser}
         title="Remove user"
-        description={`Remove ${deletingUser?.name ?? ''}'s access to RuleCraft?`}
+        description={`Remove ${deletingUser?.name ?? ''}'s access to LJ Result Engine?`}
         confirmLabel="Remove access"
         onConfirm={confirmDelete}
         onCancel={() => setDeletingUser(null)}

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { ApiError } from '@/middleware/errorHandler'
 import { hashPassword } from '@/utils/password'
 import { findById as findDepartmentById } from '@/modules/departments/departments.repository'
+import { prisma } from '@/config/prisma'
 import * as repo from './users.repository'
 import { toAuthUser } from './user.mapper'
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './users.validators'
@@ -18,11 +19,6 @@ function initialsOf(name: string): string {
 }
 
 function generateTempPassword(): string {
-  // 12 URL-safe characters — easy to read aloud/copy, well above the 16-char
-  // *hex* secrets this project generates elsewhere for JWT secrets; strong
-  // enough for a one-time credential the user resets on first login (there
-  // is no "must change password" flow yet, which is a real limitation —
-  // noted in the integration report, not solved here).
   return crypto.randomBytes(9).toString('base64url')
 }
 
@@ -81,6 +77,17 @@ export async function create(input: CreateUserInput, caller?: CurrentCaller) {
     passwordHash,
   })
 
+  // Auto-link Student record if this is a student account
+  if (input.role === 'student') {
+    const student = await prisma.student.findUnique({ where: { email: input.email.toLowerCase() } })
+    if (student) {
+      await prisma.student.update({
+        where: { id: student.id },
+        data: { userId: row.id },
+      })
+    }
+  }
+
   return { user: toAuthUser(row), tempPassword }
 }
 
@@ -106,6 +113,17 @@ export async function update(id: string, input: UpdateUserInput, caller?: Curren
     departmentId: input.departmentId,
     avatarInitials: initialsOf(input.name),
   })
+
+  if (row.role === 'student') {
+    const student = await prisma.student.findUnique({ where: { email: row.email.toLowerCase() } })
+    if (student && student.userId !== row.id) {
+      await prisma.student.update({
+        where: { id: student.id },
+        data: { userId: row.id },
+      })
+    }
+  }
+
   return toAuthUser(row)
 }
 

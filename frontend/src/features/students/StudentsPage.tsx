@@ -435,7 +435,7 @@ export default function StudentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-5 pb-10 pt-8 sm:px-9 lg:px-12">
+    <div className="mx-auto w-full max-w-[1440px] min-w-0 px-5 pb-10 pt-8 sm:px-9 lg:px-12">
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#4f46e5]">Student Management</p>
@@ -460,8 +460,8 @@ export default function StudentsPage() {
         )}
       </div>
 
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row">
-        <div className="flex-1">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="min-w-[220px] flex-1">
           <div className="flex items-center gap-2 border-b border-[#cbd5e1] px-3 py-2 text-[#64748b]">
             <Search size={16} />
             <input
@@ -483,7 +483,7 @@ export default function StudentsPage() {
             setFilterProgram('all')
             setPage(1)
           }}
-          className="rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none"
+          className="max-w-[200px] truncate rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none"
         >
           <option value="all">All Departments</option>
           {departments.map((d) => (
@@ -498,7 +498,7 @@ export default function StudentsPage() {
             setFilterProgram(e.target.value)
             setPage(1)
           }}
-          className="rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none"
+          className="max-w-[180px] truncate rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none"
         >
           <option value="all">All Programs</option>
           {filterProgramOptions.map((p) => (
@@ -537,7 +537,7 @@ export default function StudentsPage() {
         <button
           onClick={exportStudents}
           disabled={isExporting || filtered.length === 0}
-          className="flex items-center gap-2 rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9] disabled:opacity-60"
+          className="flex shrink-0 items-center gap-2 rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9] disabled:opacity-60"
         >
           {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           {isExporting ? 'Exporting...' : 'Export'}
@@ -546,7 +546,7 @@ export default function StudentsPage() {
           <button
             onClick={() => handleDownloadCredentials(selectedIds.size > 0 ? Array.from(selectedIds) : undefined)}
             disabled={isDownloadingCreds || filtered.length === 0}
-            className="flex items-center gap-2 rounded border border-[#86efac] bg-[#f0fdf4] px-3 py-2 text-xs font-semibold text-[#166534] hover:bg-[#dcfce7] disabled:opacity-60"
+            className="flex shrink-0 items-center gap-2 rounded border border-[#86efac] bg-[#f0fdf4] px-3 py-2 text-xs font-semibold text-[#166534] hover:bg-[#dcfce7] disabled:opacity-60"
             title="Download credentials spreadsheet formatted for batch WhatsApp group"
           >
             {isDownloadingCreds ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
@@ -622,12 +622,24 @@ export default function StudentsPage() {
         />
       ) : (
         <>
-          <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#ffffff]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+          <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#ffffff] w-full">
+            <div className="w-full overflow-x-hidden">
+              <table className="w-full table-fixed text-sm">
+                <colgroup>
+                  <col className="w-10" />
+                  <col className="w-[20%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[18%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[5%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%] min-w-[100px]" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-[#e2e8f0] bg-[#f1f5f9]">
-                    <th className="w-10 px-5 py-3">
+                    <th className="w-10 px-3 py-3 select-none text-center">
                       <input
                         type="checkbox"
                         checked={allPageSelected}
@@ -639,15 +651,15 @@ export default function StudentsPage() {
                         className="h-4 w-4 accent-[#4f46e5]"
                       />
                     </th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Student</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">ID</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Department</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Program</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Year</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Status</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">GPA</th>
-                    <th className="px-5 py-3 text-left font-semibold text-[#475569]">Attendance</th>
-                    <th className="px-5 py-3 text-center font-semibold text-[#475569]">Actions</th>
+                    <th className="px-3 py-3 text-left font-semibold text-[#475569] select-none">Student</th>
+                    <th className="px-3 py-3 text-left font-semibold text-[#475569] select-none">ID</th>
+                    <th className="px-3 py-3 text-left font-semibold text-[#475569] select-none">Department</th>
+                    <th className="px-3 py-3 text-left font-semibold text-[#475569] select-none">Program</th>
+                    <th className="px-2 py-3 text-center font-semibold text-[#475569] select-none">Year</th>
+                    <th className="px-3 py-3 text-left font-semibold text-[#475569] select-none">Status</th>
+                    <th className="px-2 py-3 text-center font-semibold text-[#475569] select-none">GPA</th>
+                    <th className="px-2 py-3 text-center font-semibold text-[#475569] select-none">Attendance</th>
+                    <th className="px-3 py-3 text-center font-semibold text-[#475569] select-none">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -656,7 +668,7 @@ export default function StudentsPage() {
                       key={student.id}
                       className={`border-b border-[#e2e8f0] last:border-b-0 hover:bg-[#f8fafc] ${selectedIds.has(student.id) ? 'bg-[#eef2ff]' : ''}`}
                     >
-                      <td className="px-5 py-4">
+                      <td className="px-3 py-3 text-center">
                         <input
                           type="checkbox"
                           checked={selectedIds.has(student.id)}
@@ -665,21 +677,44 @@ export default function StudentsPage() {
                           className="h-4 w-4 accent-[#4f46e5]"
                         />
                       </td>
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-[#0f172a]">{student.name}</p>
-                        <p className="text-xs text-[#94a3b8]">{student.email}</p>
+                      <td className="px-3 py-3 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="font-semibold text-[#0f172a] truncate text-xs sm:text-sm" title={student.name}>{student.name}</p>
+                          {student.userId ? (
+                            <span
+                              className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700"
+                              title="Portal account automatically linked — student can log in directly"
+                            >
+                              <UserCheck size={10} /> Active
+                            </span>
+                          ) : (
+                            <span
+                              className="shrink-0 inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-500"
+                              title="No portal login provisioned yet"
+                            >
+                              <KeyRound size={10} /> Record
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#94a3b8] truncate" title={student.email}>{student.email}</p>
                       </td>
-                      <td className="px-5 py-4 text-[#475569]">{student.studentId}</td>
-                      <td className="px-5 py-4 text-[#475569]">{departmentName(student.programId)}</td>
-                      <td className="px-5 py-4 text-[#475569]">{programName(student.programId)}</td>
-                      <td className="px-5 py-4 text-[#475569]">{student.year}</td>
-                      <td className="px-5 py-4">
+                      <td className="px-3 py-3 font-mono text-xs text-[#475569] truncate" title={student.studentId}>
+                        {student.studentId}
+                      </td>
+                      <td className="px-3 py-3 text-xs text-[#475569] truncate" title={departmentName(student.programId)}>
+                        {departmentName(student.programId)}
+                      </td>
+                      <td className="px-3 py-3 text-xs text-[#475569] truncate" title={programName(student.programId)}>
+                        {programName(student.programId)}
+                      </td>
+                      <td className="px-2 py-3 text-center text-xs text-[#475569]">{student.year}</td>
+                      <td className="px-3 py-3">
                         <StatusBadge status={student.status} />
                       </td>
-                      <td className="px-5 py-4 font-semibold text-[#0f172a]">{student.gpa.toFixed(1)}</td>
-                      <td className="px-5 py-4">
+                      <td className="px-2 py-3 text-center font-semibold text-[#0f172a] text-xs tabular-nums">{student.gpa.toFixed(1)}</td>
+                      <td className="px-2 py-3 text-center">
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold ${
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
                             (student.attendance ?? 85) >= 75
                               ? 'bg-[#dcfce7] text-[#15803d]'
                               : (student.attendance ?? 85) >= 65
@@ -690,23 +725,23 @@ export default function StudentsPage() {
                           {student.attendance != null ? `${Math.round(student.attendance)}%` : '85%'}
                         </span>
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-center gap-2">
+                      <td className="px-2 py-3">
+                        <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => setViewingStudent(student)}
                             className="rounded p-1 text-[#475569] hover:bg-[#e2e8f0]"
                             title="View"
                             aria-label={`View ${student.name}`}
                           >
-                            <Eye size={16} />
+                            <Eye size={15} />
                           </button>
                           <button
                             onClick={() => setResultModalStudent(student)}
-                            className="flex items-center gap-1 rounded bg-[#eef2ff] px-2 py-0.5 text-[11px] font-bold text-[#4338ca] transition hover:bg-[#e0e7ff]"
+                            className="flex items-center gap-1 rounded bg-[#eef2ff] px-2 py-0.5 text-[10px] font-bold text-[#4338ca] transition hover:bg-[#e0e7ff]"
                             title="View Official Final Result & Marksheet"
                             aria-label={`View result for ${student.name}`}
                           >
-                            <Award size={13} /> Result
+                            <Award size={12} /> Result
                           </button>
                           {canManage && (
                             <>
@@ -716,7 +751,7 @@ export default function StudentsPage() {
                                 title="Edit"
                                 aria-label={`Edit ${student.name}`}
                               >
-                                <Edit2 size={16} />
+                                <Edit2 size={15} />
                               </button>
                               <button
                                 onClick={() => setDeletingStudent(student)}
@@ -724,7 +759,7 @@ export default function StudentsPage() {
                                 title="Delete"
                                 aria-label={`Delete ${student.name}`}
                               >
-                                <Trash2 size={16} />
+                                <Trash2 size={15} />
                               </button>
                             </>
                           )}

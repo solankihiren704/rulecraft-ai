@@ -24,6 +24,7 @@ import { reportsRouter } from '@/modules/reports/reports.routes'
 import { dashboardRouter } from '@/modules/dashboard/dashboard.routes'
 import { publicVerifyRouter, resultsWorkflowRouter } from '@/modules/results/results.routes'
 import { aiRouter } from '@/modules/ai/ai.routes'
+import { notificationsRouter } from '@/modules/notifications/notifications.routes'
 
 /**
  * app.ts
@@ -76,6 +77,7 @@ export function createApp() {
   app.use('/api/public', publicVerifyRouter)
   app.use('/api/results', resultsWorkflowRouter)
   app.use('/api/ai', aiRouter)
+  app.use('/api/notifications', notificationsRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

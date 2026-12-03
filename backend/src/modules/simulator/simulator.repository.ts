@@ -11,6 +11,13 @@ export function findStudentById(studentId: string) {
   return prisma.student.findUnique({ where: { id: studentId }, include: { program: { select: { departmentId: true } } } })
 }
 
+export function findStudentsByIds(studentIds: string[]) {
+  return prisma.student.findMany({
+    where: { id: { in: studentIds } },
+    include: { program: { select: { departmentId: true } } },
+  })
+}
+
 export function create(data: {
   studentId: string | null
   studentName: string

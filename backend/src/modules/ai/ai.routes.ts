@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express'
 import { authenticate } from '@/middleware/authenticate'
 import { ApiError } from '@/middleware/errorHandler'
-import { askAiAssistant } from './ai.service'
+import { askAiAssistant, generateRuleFromPrompt } from './ai.service'
 
 export const aiRouter = Router()
 
@@ -28,3 +28,22 @@ aiRouter.post('/chat', async (req: Request, res: Response) => {
     data: result,
   })
 })
+
+aiRouter.post('/generate-rule', async (req: Request, res: Response) => {
+  const { prompt, regulationId } = req.body
+
+  if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+    throw new ApiError(400, 'Natural language rule prompt is required.')
+  }
+
+  const result = await generateRuleFromPrompt({
+    prompt: prompt.trim(),
+    regulationId,
+  })
+
+  res.json({
+    success: true,
+    data: result,
+  })
+})
+

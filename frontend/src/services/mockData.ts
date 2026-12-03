@@ -24,7 +24,7 @@ export const aiWelcomeMessages: AiMessage[] = [
     id: 'ai-1',
     role: 'assistant',
     content:
-      "Hi, I'm the RuleCraft AI assistant. Describe a rule in plain English and I'll draft it, or ask me to explain an eligibility result. I never make the final decision myself — the rule engine always does.",
+      "Hi, I'm the LJ Result Engine AI assistant. Describe a rule in plain English and I'll draft it, or ask me to explain an eligibility result. I never make the final decision myself — the rule engine always does.",
     at: new Date().toISOString(),
   },
 ]

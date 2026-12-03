@@ -45,7 +45,7 @@ describe('App', () => {
 
   it('redirects unauthenticated visitors to the login page', async () => {
     render(<App />)
-    expect(await screen.findByRole('heading', { name: /rulecraft/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /lj result engine/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
   })
 
@@ -57,7 +57,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: /super admin/i }))
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
-    await waitFor(() => expect(screen.getByText(/good morning/i)).toBeInTheDocument(), { timeout: 8000 })
+    await waitFor(() => expect(screen.getByText(/good (morning|afternoon|evening)/i)).toBeInTheDocument(), { timeout: 8000 })
     expect(screen.getByText('Regulation status')).toBeInTheDocument()
   })
 })

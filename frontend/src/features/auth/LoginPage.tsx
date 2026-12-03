@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { GitBranch, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import FormField, { inputClassName, inputErrorClassName } from '@/components/ui/FormField'
 
@@ -59,11 +59,11 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[10px] bg-[#0f172a] text-[#818cf8]">
-            <GitBranch size={22} strokeWidth={2.5} />
+          <div className="mb-4 flex items-center justify-center rounded-2xl bg-white p-3 shadow-sm border border-[#e2e8f0]">
+            <img src="/lj-logo.png" alt="LJ University" className="h-11 w-auto object-contain max-w-[260px]" />
           </div>
-          <h1 className="font-display text-xl font-bold text-[#0f172a]">RuleCraft</h1>
-          <p className="mt-1 text-xs text-[#64748b]">Academic Regulation Builder</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#0f172a]">LJ Result Engine</h1>
+          <p className="mt-1 text-xs text-[#64748b] font-medium">LJ University Examination &amp; Result Processing Portal</p>
         </div>
 
         <form

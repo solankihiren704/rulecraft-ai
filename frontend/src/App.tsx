@@ -14,8 +14,6 @@ const StudentsPage = lazy(() => import('@/features/students/StudentsPage'))
 const AcademicStructurePage = lazy(() => import('@/features/academic-structure/AcademicStructurePage'))
 const RegulationsPage = lazy(() => import('@/features/regulations/RegulationsPage'))
 const RegulationDetailPage = lazy(() => import('@/features/regulations/RegulationDetailPage'))
-const RuleEnginePage = lazy(() => import('@/features/rule-engine/RuleEnginePage'))
-const SimulatorPage = lazy(() => import('@/features/simulator/SimulatorPage'))
 const UsersPage = lazy(() => import('@/features/users/UsersPage'))
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage'))
 const FinalResultsPage = lazy(() => import('@/features/results/FinalResultsPage'))
@@ -65,8 +63,8 @@ function App() {
                       <Route path="/academic-structure" element={<AcademicStructurePage />} />
                       <Route path="/regulations" element={<RegulationsPage />} />
                       <Route path="/regulations/:regulationId" element={<RegulationDetailPage />} />
-                      <Route path="/rule-engine" element={<RuleEnginePage />} />
-                      <Route path="/simulator" element={<SimulatorPage />} />
+                      <Route path="/rule-engine" element={<Navigate to="/regulations?tab=rules" replace />} />
+                      <Route path="/simulator" element={<Navigate to="/regulations?tab=simulator" replace />} />
                       <Route path="/reports" element={<ReportsPage />} />
                     </Route>
 

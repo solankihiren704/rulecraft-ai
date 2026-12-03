@@ -1,10 +1,14 @@
 import crypto from 'node:crypto'
+import path from 'node:path'
+import fs from 'node:fs'
 import PDFDocument from 'pdfkit'
 import QRCode from 'qrcode'
 import { evaluateRegulation } from '@/rule-engine/evaluate'
 import type { ConditionNode } from '@/types'
 import { getWorkflowStatus, type ResultWorkflowStatus } from '@/modules/results/results.workflow'
 import { getAllStoredMarksForStudent } from '@/modules/results/gradebook.store'
+import { roundFixed, calculateSgpa, calculatePercentage } from '@/utils/math'
+import { computeRuleSetFingerprint } from '@/utils/crypto'
 
 export interface SubjectResult {
   code: string
@@ -55,6 +59,7 @@ export interface StudentResultData {
   regulationVerdict: {
     regulationName: string
     regulationCode: string
+    ruleFingerprint?: string
     outcome: 'promoted' | 'promoted_with_atkt' | 'distinction' | 'detained'
     outcomeLabel: string
     ruleEvaluations: {
@@ -224,14 +229,13 @@ export async function computeStudentResult(student: {
 
   const totalMarksObtained = subjects.reduce((sum, s) => sum + s.marksObtained, 0)
   const maxTotalMarks = subjects.length * 100
-  const percentage = Math.round((totalMarksObtained / maxTotalMarks) * 1000) / 10
+  const percentage = calculatePercentage(totalMarksObtained, maxTotalMarks)
 
   const totalCredits = subjects.reduce((sum, s) => sum + s.credits, 0)
   const creditsEarned = subjects.filter((s) => s.status !== 'failed').reduce((sum, s) => sum + s.credits, 0)
 
-  const weightedPoints = subjects.reduce((sum, s) => sum + s.credits * s.gradePoints, 0)
-  const sgpa = totalCredits > 0 ? Math.round((weightedPoints / totalCredits) * 100) / 100 : 0
-  const cgpa = Math.round(gpaNorm * 100) / 100
+  const sgpa = calculateSgpa(subjects)
+  const cgpa = roundFixed(gpaNorm, 2)
 
   // Evaluate against active regulations
   const activeReg = student.program.regulations[0] ?? {
@@ -240,6 +244,7 @@ export async function computeStudentResult(student: {
     rules: [],
   }
 
+  const ruleFingerprint = computeRuleSetFingerprint(activeReg.rules)
   const failedCount = subjects.filter((s) => s.status === 'failed').length
   const attendanceVal = student.attendance != null ? Math.round(student.attendance) : (student.status === 'suspended' ? 64 : 88)
   const attendance = String(attendanceVal)
@@ -320,6 +325,7 @@ export async function computeStudentResult(student: {
     regulationVerdict: {
       regulationName: activeReg.name,
       regulationCode: activeReg.code,
+      ruleFingerprint,
       outcome,
       outcomeLabel,
       ruleEvaluations: evalResult.breakdown.map((b) => ({
@@ -334,7 +340,7 @@ export async function computeStudentResult(student: {
       verificationUrl,
       qrCodeDataUrl,
       issuedAt: new Date().toISOString(),
-      issuer: 'Office of Controller of Examinations, Northbridge University',
+      issuer: 'Office of Controller of Examinations, LJ University',
       certificateNo,
     },
     publicationStatus: workflowRecord.status,
@@ -351,8 +357,24 @@ export async function renderMarksheetPdf(data: StudentResultData): Promise<Buffe
     doc.on('end', () => resolve(Buffer.concat(chunks)))
     doc.on('error', reject)
 
-    // University Header
-    doc.fontSize(19).font('Helvetica-Bold').fillColor('#0f172a').text('NORTHBRIDGE UNIVERSITY', { align: 'center' })
+    // University Header & Official Logo
+    const candidatePaths = [
+      path.resolve(__dirname, '../../../assets/lj-logo.png'),
+      path.resolve(process.cwd(), 'assets/lj-logo.png'),
+      path.resolve(process.cwd(), 'backend/assets/lj-logo.png'),
+      path.resolve(process.cwd(), 'frontend/public/lj-logo.png'),
+    ]
+    const foundLogo = candidatePaths.find((p) => fs.existsSync(p))
+    if (foundLogo) {
+      try {
+        doc.image(foundLogo, (doc.page.width - 180) / 2, doc.y, { width: 180 })
+        doc.moveDown(1.5)
+      } catch {
+        // Fallback gracefully
+      }
+    }
+
+    doc.fontSize(19).font('Helvetica-Bold').fillColor('#0f172a').text('LJ UNIVERSITY', { align: 'center' })
     doc.fontSize(10).font('Helvetica').fillColor('#475569').text('ACADEMIC EVALUATION & EXAMINATION CONTROLLER', { align: 'center' })
     doc.moveDown(0.2)
     doc.fontSize(12).font('Helvetica-Bold').fillColor('#4338ca').text('OFFICIAL SEMESTER GRADE REPORT & MARKSHEET', { align: 'center' })
@@ -520,7 +542,7 @@ export async function renderMarksheetPdf(data: StudentResultData): Promise<Buffe
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a')
     doc.text('CONTROLLER OF EXAMINATIONS', rightMargin - 130, footY + 12, { width: 130, align: 'right' })
     doc.font('Helvetica').fontSize(7).fillColor('#64748b')
-    doc.text('Northbridge University', rightMargin - 130, footY + 23, { width: 130, align: 'right' })
+    doc.text('LJ University', rightMargin - 130, footY + 23, { width: 130, align: 'right' })
 
     doc.end()
   })

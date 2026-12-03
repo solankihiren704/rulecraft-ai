@@ -51,11 +51,37 @@ function describeCondition(c: LeafCondition): string {
 // combinatorially, so clause count is capped rather than left to hang.
 const MAX_CLAUSES = 64
 
-function toDnf(node: ConditionNode): LeafCondition[][] {
-  if (node.type === 'condition') return [[node]]
+// Bounded LRU cache for compiled DNF representations to eliminate redundant boolean tree transformations
+const DNF_CACHE_MAX_SIZE = 512
+const dnfCache = new Map<string, LeafCondition[][]>()
 
-  if (node.operator === 'AND') {
-    return node.children.reduce<LeafCondition[][]>(
+export function clearDnfCache(): void {
+  dnfCache.clear()
+}
+
+export function getDnfCacheSize(): number {
+  return dnfCache.size
+}
+
+function hashConditionNode(node: ConditionNode): string {
+  if (node.type === 'condition') {
+    return `C:${node.field}:${node.operator}:${node.value}`
+  }
+  const childHashes = (node.children || []).map(hashConditionNode).join(';')
+  return `G:${node.operator}:[${childHashes}]`
+}
+
+export function toDnf(node: ConditionNode): LeafCondition[][] {
+  const cacheKey = hashConditionNode(node)
+  const cached = dnfCache.get(cacheKey)
+  if (cached) return cached
+
+  let result: LeafCondition[][]
+
+  if (node.type === 'condition') {
+    result = [[node]]
+  } else if (node.operator === 'AND') {
+    result = (node.children || []).reduce<LeafCondition[][]>(
       (clauses, child) => {
         const childClauses = toDnf(child)
         const combined: LeafCondition[][] = []
@@ -69,10 +95,19 @@ function toDnf(node: ConditionNode): LeafCondition[][] {
       },
       [[]],
     )
+  } else {
+    // OR
+    result = (node.children || []).flatMap(toDnf).slice(0, MAX_CLAUSES)
   }
 
-  // OR
-  return node.children.flatMap(toDnf).slice(0, MAX_CLAUSES)
+  // Manage cache capacity defensively
+  if (dnfCache.size >= DNF_CACHE_MAX_SIZE) {
+    const firstKey = dnfCache.keys().next().value
+    if (firstKey) dnfCache.delete(firstKey)
+  }
+  dnfCache.set(cacheKey, result)
+
+  return result
 }
 
 interface Interval {

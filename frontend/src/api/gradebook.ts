@@ -16,6 +16,7 @@ export interface GradebookStudentRow {
   gradePoints: number
   status: 'passed' | 'passed_with_grace' | 'failed'
   graceMarksApplied?: number
+  attendance?: number
   updatedAt: string
   updatedBy: string
   isCustomSaved: boolean

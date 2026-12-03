@@ -4,10 +4,12 @@ import { evaluateRegulation } from '@/rule-engine/evaluate'
 import type { EngineOutcome } from '@/rule-engine/types'
 import type { ConditionNode, Role } from '@/types'
 import * as repo from './simulator.repository'
+import * as auditRepo from '@/modules/audit/audit.repository'
+import { computeRuleSetFingerprint } from '@/utils/crypto'
 import { toSimulationResult } from './simulator.mapper'
 import type { BatchSimulationInput, RunSimulationInput } from './simulator.validators'
 
-interface CurrentUser {
+export interface CurrentUser {
   id: string
   role: Role
   departmentId: string | null
@@ -54,6 +56,7 @@ export async function run(input: RunSimulationInput, user: CurrentUser) {
     conditionTree: rule.conditionTree as unknown as ConditionNode,
   }))
 
+  const ruleFingerprint = computeRuleSetFingerprint(engineRules)
   const result = evaluateRegulation(engineRules, input.customValues)
 
   const created = await repo.create({
@@ -63,6 +66,22 @@ export async function run(input: RunSimulationInput, user: CurrentUser) {
     ranById: user.id,
     outcome: result.outcome,
     breakdown: result.breakdown.map((b) => ({ ruleName: b.rule, passed: b.passed, detail: b.detail })),
+  })
+
+  // Immutable audit trail with cryptographic rule fingerprint
+  await auditRepo.record({
+    userId: user.id,
+    action: 'simulation.run',
+    entityType: 'regulation',
+    entityId: input.regulationId,
+    metadata: {
+      simulationResultId: created.id,
+      studentId: student?.id ?? null,
+      studentName: student?.name ?? 'Custom scenario',
+      outcome: result.outcome,
+      ruleFingerprint,
+      rulesCount: engineRules.length,
+    },
   })
 
   return toSimulationResult(created)
@@ -106,7 +125,11 @@ export interface BatchSimulationSummary {
   results: BatchStudentOutcome[]
 }
 
-export async function runBatch(input: BatchSimulationInput, user: CurrentUser): Promise<BatchSimulationSummary> {
+export async function runBatch(
+  input: BatchSimulationInput,
+  user: CurrentUser,
+  onProgress?: (processed: number, total: number) => void,
+): Promise<BatchSimulationSummary> {
   const regulation = await repo.findRegulationWithActiveRules(input.regulationId)
   if (!regulation) throw new ApiError(404, 'Regulation not found')
 
@@ -120,14 +143,30 @@ export async function runBatch(input: BatchSimulationInput, user: CurrentUser): 
     conditionTree: rule.conditionTree as unknown as ConditionNode,
   }))
 
+  const ruleFingerprint = computeRuleSetFingerprint(engineRules)
   const outcomeCounts: Record<EngineOutcome, number> = { eligible: 0, eligible_with_conditions: 0, not_eligible: 0 }
   const ruleTally = new Map<string, { passed: number; failed: number }>()
   const results: BatchStudentOutcome[] = []
 
+  // High-performance batch resolution: fetch all students in a single query
+  const students = await repo.findStudentsByIds(input.studentIds)
+  const studentMap = new Map(students.map((s) => [s.id, s]))
+
+  let processedCount = 0
+  const total = input.studentIds.length
+
   for (const studentId of input.studentIds) {
     try {
-      const student = await resolveStudent(studentId, user)
+      const student = studentMap.get(studentId)
       if (!student) throw new ApiError(404, 'Student not found')
+
+      if (user.role === 'student') {
+        if (student.userId !== user.id) {
+          throw new ApiError(403, 'You can only run simulations for your own student record.')
+        }
+      } else {
+        assertInScope(user, student.program.departmentId)
+      }
 
       const evaluation = evaluateRegulation(engineRules, input.customValues)
 
@@ -152,12 +191,32 @@ export async function runBatch(input: BatchSimulationInput, user: CurrentUser): 
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Failed to run this student's simulation."
       results.push({ studentId, studentName: '', outcome: null, error: message })
+    } finally {
+      processedCount++
+      if (onProgress && (processedCount % 5 === 0 || processedCount === total)) {
+        onProgress(processedCount, total)
+      }
     }
   }
 
+  // Cross-cutting audit log for batch simulation
+  await auditRepo.record({
+    userId: user.id,
+    action: 'simulation.batch_run',
+    entityType: 'regulation',
+    entityId: input.regulationId,
+    metadata: {
+      totalStudents: total,
+      succeeded: results.filter((r) => !r.error).length,
+      failed: results.filter((r) => r.error).length,
+      outcomeCounts,
+      ruleFingerprint,
+    },
+  })
+
   return {
     regulationId: input.regulationId,
-    totalStudents: input.studentIds.length,
+    totalStudents: total,
     succeeded: results.filter((r) => !r.error).length,
     failed: results.filter((r) => r.error).length,
     outcomeCounts,

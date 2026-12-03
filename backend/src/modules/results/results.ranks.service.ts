@@ -99,15 +99,40 @@ export async function getUniversityRanks(filters: {
     computedList.push({ student: s, result: res })
   }
 
-  // Sort: Active status first, then CGPA desc, SGPA desc, Percentage desc
+  // Sort: Active status first, then CGPA desc, SGPA desc, Percentage desc, fewer backlogs, higher credits earned, and deterministic studentId fallback
   computedList.sort((a, b) => {
+    // 1. Active status first
+    const aActive = a.student.status === 'active' ? 1 : 0
+    const bActive = b.student.status === 'active' ? 1 : 0
+    if (bActive !== aActive) return bActive - aActive
+
+    // 2. CGPA desc
     if (b.result.academicSummary.cgpa !== a.result.academicSummary.cgpa) {
       return b.result.academicSummary.cgpa - a.result.academicSummary.cgpa
     }
+
+    // 3. SGPA desc
     if (b.result.academicSummary.sgpa !== a.result.academicSummary.sgpa) {
       return b.result.academicSummary.sgpa - a.result.academicSummary.sgpa
     }
-    return b.result.academicSummary.percentage - a.result.academicSummary.percentage
+
+    // 4. Percentage desc
+    if (b.result.academicSummary.percentage !== a.result.academicSummary.percentage) {
+      return b.result.academicSummary.percentage - a.result.academicSummary.percentage
+    }
+
+    // 5. Backlogs asc (fewer failed subjects ranks higher)
+    const aFails = a.result.subjects.filter((s) => s.status === 'failed').length
+    const bFails = b.result.subjects.filter((s) => s.status === 'failed').length
+    if (aFails !== bFails) return aFails - bFails
+
+    // 6. Credits earned desc
+    if (b.result.academicSummary.creditsEarned !== a.result.academicSummary.creditsEarned) {
+      return b.result.academicSummary.creditsEarned - a.result.academicSummary.creditsEarned
+    }
+
+    // 7. Deterministic studentId fallback
+    return a.student.studentId.localeCompare(b.student.studentId)
   })
 
   const totalCount = computedList.length

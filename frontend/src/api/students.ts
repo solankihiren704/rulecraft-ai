@@ -241,6 +241,31 @@ export async function transitionWorkflow(input: {
   return res.data.data
 }
 
+export interface PublishAndNotifyResponse {
+  workflow: ResultWorkflowRecord
+  dispatchSummary: {
+    programName: string
+    studentCount: number
+    notifiedCount: number
+    dispatchedAt: string
+  }
+}
+
+export async function publishAndNotifyBatch(input: {
+  programId?: string
+  notes?: string
+}): Promise<PublishAndNotifyResponse> {
+  const res = await apiClient.post<{
+    success: true
+    data: ResultWorkflowRecord
+    dispatchSummary: PublishAndNotifyResponse['dispatchSummary']
+  }>('/results/workflow/publish-and-notify', input)
+  return {
+    workflow: res.data.data,
+    dispatchSummary: res.data.dispatchSummary,
+  }
+}
+
 export interface ExportCredentialsOptions {
   departmentId?: string
   programId?: string
