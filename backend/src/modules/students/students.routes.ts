@@ -7,6 +7,7 @@ import { validate } from '@/middleware/validate'
 import { idParamSchema } from '@/validators/common'
 import * as controller from './students.controller'
 import {
+  batchResultPdfSchema,
   createStudentSchema,
   exportStudentsSchema,
   importTemplateQuerySchema,
@@ -42,6 +43,7 @@ studentsRouter.post('/import', manage, upload.single('file'), controller.importS
 // Read-only, so open to any authenticated role — same visibility rules as
 // GET / apply row-by-row (students.service.exportSelected).
 studentsRouter.post('/export', validate({ body: exportStudentsSchema }), controller.exportSelected)
+studentsRouter.post('/results/batch-pdf', manage, validate({ body: batchResultPdfSchema }), controller.downloadBatchResultPdf)
 
 studentsRouter.get('/', validate({ query: listStudentsQuerySchema }), controller.list)
 studentsRouter.post('/export-credentials', manage, controller.exportCredentials)

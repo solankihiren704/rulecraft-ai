@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Trophy,
@@ -10,10 +10,14 @@ import {
   AlertTriangle,
   Loader2,
   ExternalLink,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react'
 import { useToast } from '@/contexts/ToastContext'
+import { useAuth } from '@/contexts/AuthContext'
 import {
   getUniversityRanks,
+  recalculateUniversityRanks,
   exportRanksCsv,
   type RankListResponse,
 } from '@/api/ranks'
@@ -22,37 +26,101 @@ import { ApiRequestError } from '@/api/client'
 
 export default function RankListPage() {
   const { showToast } = useToast()
+  const { user } = useAuth()
+  const canRecalculate = user?.role !== 'student'
 
   const [loading, setLoading] = useState(true)
+  const [recalculating, setRecalculating] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [isSlowLoading, setIsSlowLoading] = useState(false)
   const [downloadingCsv, setDownloadingCsv] = useState(false)
   const [data, setData] = useState<RankListResponse | null>(null)
 
   const [selectedProgramId, setSelectedProgramId] = useState<string>('')
   const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined)
   const [searchQuery, setSearchQuery] = useState('')
+  const deferredSearch = useDeferredValue(searchQuery)
   const [activeTab, setActiveTab] = useState<'all' | 'deans_list' | 'probation'>('all')
 
-  async function loadRanks() {
+  async function loadRanks(signal?: AbortSignal) {
     setLoading(true)
+    setLoadError('')
+    setIsSlowLoading(false)
+    const slowTimer = window.setTimeout(() => setIsSlowLoading(true), 2500)
     try {
-      const res = await getUniversityRanks({
-        programId: selectedProgramId || undefined,
-        year: selectedYear || undefined,
-        search: searchQuery || undefined,
-        filterType: activeTab,
-      })
+      const res = await getUniversityRanks(
+        {
+          programId: selectedProgramId || undefined,
+          year: selectedYear || undefined,
+          filterType: activeTab,
+        },
+        { signal, timeoutMs: 15000 },
+      )
+      if (signal?.aborted) return
       setData(res)
     } catch (err) {
-      showToast(err instanceof ApiRequestError ? err.message : 'Failed to load rankings.', 'error')
+      if (
+        signal?.aborted ||
+        (err as { name?: string })?.name === 'CanceledError' ||
+        (err as { code?: string })?.code === 'ERR_CANCELED' ||
+        (err instanceof ApiRequestError && err.message === 'canceled')
+      ) {
+        return
+      }
+      const message =
+        (err as { code?: string })?.code === 'ECONNABORTED'
+          ? 'Ranking calculation timed out after 15 seconds. Click Retry to recalculate.'
+          : err instanceof ApiRequestError
+            ? err.message
+            : 'Failed to load university rankings.'
+      setLoadError(message)
+      showToast(message, 'error')
     } finally {
-      setLoading(false)
+      window.clearTimeout(slowTimer)
+      if (!signal?.aborted) {
+        setIsSlowLoading(false)
+        setLoading(false)
+      }
     }
   }
 
   useEffect(() => {
-    loadRanks()
+    const controller = new AbortController()
+    loadRanks(controller.signal)
+    return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProgramId, selectedYear, activeTab])
+
+  const visibleStudents = useMemo(() => {
+    const list = data?.students ?? []
+    const q = deferredSearch.trim().toLowerCase()
+    if (!q) return list
+    return list.filter(
+      (stu) =>
+        stu.name.toLowerCase().includes(q) ||
+        stu.studentId.toLowerCase().includes(q) ||
+        stu.email.toLowerCase().includes(q) ||
+        stu.programName.toLowerCase().includes(q),
+    )
+  }, [data?.students, deferredSearch])
+
+  async function handleRecalculate() {
+    setRecalculating(true)
+    try {
+      const { data: fresh, message } = await recalculateUniversityRanks({
+        programId: selectedProgramId || undefined,
+        year: selectedYear || undefined,
+        filterType: activeTab,
+      })
+      setData(fresh)
+      setLoadError('')
+      showToast(message || 'University rankings recalculated.', 'success')
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to recalculate rankings.', 'error')
+    } finally {
+      setRecalculating(false)
+    }
+  }
 
   async function handleExport() {
     setDownloadingCsv(true)
@@ -63,7 +131,7 @@ export default function RankListPage() {
       })
       triggerBlobDownload(blob, filename)
       showToast('Official university rank list CSV downloaded.', 'success')
-    } catch (err) {
+    } catch {
       showToast('Failed to export rank list.', 'error')
     } finally {
       setDownloadingCsv(false)
@@ -93,7 +161,18 @@ export default function RankListPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {canRecalculate && (
+              <button
+                onClick={handleRecalculate}
+                disabled={recalculating || loading}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20 disabled:opacity-50"
+                title="Force fresh recalculation of all CGPA standings and percentiles"
+              >
+                <RefreshCw size={15} className={recalculating ? 'animate-spin' : ''} />
+                {recalculating ? 'Recalculating...' : 'Recalculate Ranks'}
+              </button>
+            )}
             <button
               onClick={handleExport}
               disabled={downloadingCsv || loading}
@@ -260,6 +339,7 @@ export default function RankListPage() {
             <option value="2">Year 2</option>
             <option value="3">Year 3</option>
             <option value="4">Year 4</option>
+            <option value="5">Year 5</option>
           </select>
         </div>
       </div>
@@ -279,20 +359,52 @@ export default function RankListPage() {
       {/* Leaderboard Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
-          <div className="flex h-64 flex-col items-center justify-center gap-3">
-            <Loader2 className="animate-spin text-amber-500" size={32} />
-            <p className="text-xs font-medium text-slate-500">Calculating percentiles and standings...</p>
+          <div className="p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-600">
+                <Loader2 className="animate-spin text-amber-500" size={18} />
+                <span>
+                  {isSlowLoading
+                    ? 'Still computing cohort standings across programs — almost ready...'
+                    : 'Calculating percentiles and standings...'}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-400">15s timeout guard active</span>
+            </div>
+            <div className="space-y-2.5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="grid grid-cols-6 gap-3 rounded-lg bg-slate-50 p-3 animate-pulse">
+                  <div className="h-4 rounded bg-slate-200" />
+                  <div className="col-span-2 h-4 rounded bg-slate-200" />
+                  <div className="h-4 rounded bg-slate-200" />
+                  <div className="h-4 rounded bg-slate-200" />
+                  <div className="h-4 rounded bg-slate-200" />
+                </div>
+              ))}
+            </div>
           </div>
-        ) : !data || data.students.length === 0 ? (
+        ) : loadError ? (
+          <div className="flex h-60 flex-col items-center justify-center px-6 text-center">
+            <AlertCircle className="text-rose-500" size={36} />
+            <p className="mt-2 text-sm font-bold text-slate-900">Unable to load University Rank List</p>
+            <p className="mt-1 max-w-md text-xs text-slate-500">{loadError}</p>
+            <button
+              onClick={() => loadRanks()}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <RefreshCw size={14} /> Retry Calculation
+            </button>
+          </div>
+        ) : visibleStudents.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-center">
             <Award className="text-slate-300" size={36} />
             <p className="mt-2 text-sm font-semibold text-slate-700">No students match current filters</p>
-            <p className="text-xs text-slate-500">Try changing program, year, or tab view.</p>
+            <p className="text-xs text-slate-500">Try changing program, year, search query, or tab view.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[600px] overflow-x-auto overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="py-3.5 pl-6 pr-3 text-center">Rank</th>
                   <th className="px-4 py-3.5">Student</th>
@@ -307,7 +419,7 @@ export default function RankListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data.students.map((stu) => {
+                {visibleStudents.map((stu) => {
                   return (
                     <tr key={stu.dbId} className="transition hover:bg-slate-50/70">
                       {/* Rank badge */}
@@ -439,9 +551,16 @@ export default function RankListPage() {
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 p-4 text-xs text-slate-500">
-          <span>Official University Registrar Merit Standings • Top 5% eligible for Dean's Commendation</span>
-          <span>Showing {data?.students.length ?? 0} students</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 p-4 text-xs text-slate-500">
+          <span>
+            Official University Registrar Merit Standings • Top 5% eligible for Dean's Commendation
+            {data?.computedAt && (
+              <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                {data.cached ? 'Cached' : 'Fresh'} • {new Date(data.computedAt).toLocaleTimeString()}
+              </span>
+            )}
+          </span>
+          <span>Showing {visibleStudents.length} students</span>
         </div>
       </div>
     </div>

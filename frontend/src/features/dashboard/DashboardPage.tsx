@@ -182,16 +182,16 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => navigate('/results')}
-            className="flex w-fit items-center gap-2 rounded-lg bg-[#4338ca] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#3730a3]"
+            className="flex w-fit items-center gap-2 rounded-lg border border-[#cbd5e1] bg-[#ffffff] px-4 py-2.5 text-xs font-semibold text-[#0f172a] shadow-xs transition hover:bg-[#f8fafc] hover:border-[#94a3b8]"
           >
-            <Award size={15} className="text-[#c7d2fe]" />
+            <Award size={15} className="text-[#4338ca]" />
             {isStudent ? 'View My Final Result' : 'View Final Results'}
           </button>
           <button
             onClick={() => navigate('/simulator')}
-            className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b]"
+            className="flex w-fit items-center gap-2 rounded-lg bg-gradient-to-r from-[#4338ca] to-[#4f46e5] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-500/30 transition hover:from-[#3730a3] hover:to-[#4338ca] hover:shadow-lg"
           >
-            <Sparkles size={15} className="text-[#818cf8]" />
+            <Sparkles size={15} className="text-[#e0e7ff]" />
             Run eligibility check
             <ArrowUpRight size={14} />
           </button>
@@ -216,8 +216,8 @@ export default function DashboardPage() {
         })}
       </div>
 
-      <div className="mt-8 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
-        <section className="border border-[#e2e8f0] bg-[#ffffff] p-5 sm:p-6">
+      <div className="mt-8 grid items-stretch gap-5 xl:grid-cols-[1.4fr_1fr]">
+        <section className="flex flex-col justify-between rounded-xl border border-[#e2e8f0] bg-[#ffffff] p-5 shadow-2xs sm:p-6">
           <div className="mb-4 flex items-start justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0f172a]">Eligibility activity</h2>
@@ -228,7 +228,7 @@ export default function DashboardPage() {
             <div className="relative">
               <button
                 onClick={() => setActivityMenuOpen((open) => !open)}
-                className="text-[#475569]"
+                className="rounded-md p-1 text-[#475569] transition hover:bg-[#f1f5f9] hover:text-[#0f172a]"
                 aria-label="More activity options"
                 aria-haspopup="menu"
                 aria-expanded={activityMenuOpen}
@@ -236,13 +236,13 @@ export default function DashboardPage() {
                 <MoreHorizontal size={19} />
               </button>
               {activityMenuOpen && (
-                <div role="menu" className="absolute right-0 top-7 z-10 w-40 border border-[#e2e8f0] bg-[#ffffff] p-1 text-xs shadow-lg">
+                <div role="menu" className="absolute right-0 top-8 z-10 w-40 rounded-lg border border-[#e2e8f0] bg-[#ffffff] p-1 text-xs shadow-lg">
                   <button
                     onClick={() => {
                       setActivityMenuOpen(false)
                       loadData()
                     }}
-                    className="w-full px-3 py-2 text-left text-[#475569] hover:bg-[#f1f5f9]"
+                    className="w-full rounded px-3 py-2 text-left text-[#475569] hover:bg-[#f1f5f9]"
                   >
                     Refresh data
                   </button>
@@ -251,7 +251,7 @@ export default function DashboardPage() {
                       setActivityMenuOpen(false)
                       showToast('Export is not available yet.', 'error')
                     }}
-                    className="w-full px-3 py-2 text-left text-[#475569] hover:bg-[#f1f5f9]"
+                    className="w-full rounded px-3 py-2 text-left text-[#475569] hover:bg-[#f1f5f9]"
                   >
                     Export snapshot
                   </button>
@@ -260,18 +260,27 @@ export default function DashboardPage() {
             </div>
           </div>
           {chartData.length === 0 ? (
-            <EmptyState
-              icon={FlaskConical}
-              title="No eligibility checks in the last 30 days"
-              description={
-                isStudent
-                  ? 'Run a what-if check in the Simulator to see your eligibility activity here.'
-                  : 'Once eligibility checks are run, activity over the last 30 days will show up here.'
-              }
-              action={{ label: 'Run eligibility check', onClick: () => navigate('/simulator') }}
-            />
+            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#c7d2fe] bg-gradient-to-b from-[#f8faff] to-[#ffffff] px-6 py-10 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#eef2ff] text-[#4338ca] ring-4 ring-[#eef2ff]/60">
+                <FlaskConical size={22} />
+              </div>
+              <p className="font-display text-sm font-bold text-[#0f172a]">No eligibility checks in the last 30 days</p>
+              <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-[#64748b]">
+                {isStudent
+                  ? 'Run a what-if check in the Simulator to preview your standing and track your eligibility history here.'
+                  : 'Run an academic eligibility simulation on a cohort or student to populate 30-day activity trends here.'}
+              </p>
+              <button
+                onClick={() => navigate('/simulator')}
+                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#4338ca] px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/20 transition hover:bg-[#3730a3] hover:shadow-lg"
+              >
+                <Sparkles size={14} className="text-[#c7d2fe]" />
+                Run eligibility check
+                <ArrowUpRight size={14} />
+              </button>
+            </div>
           ) : (
-            <div className="h-[220px]">
+            <div className="h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData} margin={{ left: 0, right: 0, top: 10, bottom: 0 }}>
                   <defs>
@@ -282,7 +291,7 @@ export default function DashboardPage() {
                   </defs>
                   <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
                   <Tooltip
-                    contentStyle={{ border: '1px solid #e2e8f0', fontSize: 12, borderRadius: 0 }}
+                    contentStyle={{ border: '1px solid #e2e8f0', fontSize: 12, borderRadius: 8 }}
                     formatter={(value) => [Number(value).toLocaleString(), 'Checks']}
                   />
                   <Area type="monotone" dataKey="checks" stroke="#16a34a" strokeWidth={2} fill="url(#checksFill)" />
@@ -292,35 +301,44 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="border border-[#e2e8f0] bg-[#ffffff] p-5 sm:p-6">
-          <div className="mb-6 flex items-start justify-between">
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#0f172a]">Regulation status</h2>
-              <p className="mt-1 text-xs text-[#64748b]">{isStudent ? 'Regulations visible to you' : 'Across your visible regulations'}</p>
+        <section className="flex flex-col justify-between rounded-xl border border-[#e2e8f0] bg-[#ffffff] p-5 shadow-2xs sm:p-6">
+          <div>
+            <div className="mb-6 flex items-start justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0f172a]">Regulation status</h2>
+                <p className="mt-1 text-xs text-[#64748b]">{isStudent ? 'Regulations visible to you' : 'Across your visible regulations'}</p>
+              </div>
+              <button
+                onClick={() => navigate('/regulations')}
+                className="text-xs font-semibold text-[#4f46e5] hover:text-[#3730a3]"
+              >
+                Manage <ArrowUpRight size={13} className="inline" />
+              </button>
             </div>
+            {summary.regulations.total === 0 ? (
+              <p className="text-xs text-[#94a3b8]">No regulations to show.</p>
+            ) : (
+              <div className="space-y-5">
+                {summary.regulations.byStatus.map((s) => {
+                  const percent = Math.round((s.count / summary.regulations.total) * 100)
+                  return (
+                    <div key={s.status}>
+                      <div className="mb-2 flex justify-between text-xs">
+                        <span className="font-medium capitalize text-[#475569]">{s.status}</span>
+                        <span className="font-bold text-[#0f172a]">{s.count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]">
+                        <div className={`h-full rounded-full ${statusBarColor[s.status] ?? 'bg-[#b8c5bd]'}`} style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
-          {summary.regulations.total === 0 ? (
-            <p className="text-xs text-[#94a3b8]">No regulations to show.</p>
-          ) : (
-            <div className="space-y-5">
-              {summary.regulations.byStatus.map((s) => {
-                const percent = Math.round((s.count / summary.regulations.total) * 100)
-                return (
-                  <div key={s.status}>
-                    <div className="mb-2 flex justify-between text-xs">
-                      <span className="font-medium capitalize text-[#475569]">{s.status}</span>
-                      <span className="font-bold text-[#0f172a]">{s.count}</span>
-                    </div>
-                    <div className="h-2 bg-[#f1f5f9]">
-                      <div className={`h-full ${statusBarColor[s.status] ?? 'bg-[#b8c5bd]'}`} style={{ width: `${percent}%` }} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          <div className="mt-7 flex items-center gap-3 border-t border-[#e2e8f0] pt-4 text-[11px] text-[#64748b]">
-            Data as of {new Date(summary.generatedAt).toLocaleTimeString()}
+          <div className="mt-7 flex items-center justify-between border-t border-[#e2e8f0] pt-4 text-[11px] text-[#64748b]">
+            <span>Total policies: <strong className="text-[#0f172a]">{summary.regulations.total}</strong></span>
+            <span>Data as of {new Date(summary.generatedAt).toLocaleTimeString()}</span>
           </div>
         </section>
       </div>

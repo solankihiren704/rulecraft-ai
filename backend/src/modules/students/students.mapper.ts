@@ -10,6 +10,7 @@ export function toStudent(row: PrismaStudent): Student {
     studentId: row.studentId,
     programId: row.programId,
     year: row.year,
+    division: row.division || 'Div A',
     status: row.status,
     gpa: row.gpa,
     attendance: row.attendance ?? 85,

@@ -43,6 +43,27 @@ export function listWithDepartmentName(filters: { departmentId?: string }) {
   })
 }
 
+export function listWithAcademicStructure(filters: { departmentId?: string; programId?: string }) {
+  return prisma.program.findMany({
+    where: {
+      id: filters.programId,
+      departmentId: filters.departmentId,
+    },
+    include: {
+      department: { select: { id: true, name: true, code: true } },
+      semesters: {
+        include: {
+          subjects: {
+            orderBy: { code: 'asc' },
+          },
+        },
+        orderBy: [{ year: 'asc' }, { name: 'asc' }],
+      },
+    },
+    orderBy: [{ department: { name: 'asc' } }, { name: 'asc' }],
+  })
+}
+
 export function countChildren(programId: string) {
   return Promise.all([
     prisma.semester.count({ where: { programId } }),

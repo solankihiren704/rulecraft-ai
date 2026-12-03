@@ -114,6 +114,7 @@ model User {
   notifications      Notification[]
   aiMessages         AiMessage[]
   auditLogs          AuditLog[]
+  facultyAllocations FacultyAllocation[]
 
   @@index([role])
   @@index([departmentId])
@@ -177,14 +178,30 @@ model Subject {
   name       String
   credits    Int
   semesterId String
-  semester   Semester @relation(fields: [semesterId], references: [id], onDelete: Restrict)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  semester   Semester            @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  allocations FacultyAllocation[]
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
 
   /// A subject code is unique within its own semester, not globally — the
   /// same code plausibly repeats across different programs in a real catalog.
   @@unique([semesterId, code])
   @@index([semesterId])
+}
+
+model FacultyAllocation {
+  id        String   @id @default(uuid())
+  facultyId String
+  faculty   User     @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  subjectId String
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  division  String   @default("Div A")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([subjectId, division])
+  @@index([facultyId])
+  @@index([subjectId])
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +216,7 @@ model Student {
   programId  String
   program    Program       @relation(fields: [programId], references: [id], onDelete: Restrict)
   year       Int
+  division   String        @default("Div A")
   status     StudentStatus @default(active)
   gpa        Float
   attendance Float?        @default(85)

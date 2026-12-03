@@ -1,6 +1,7 @@
 import { createApp } from '@/app'
 import { env } from '@/config/env'
 import { logger } from '@/utils/logger'
+import { warmUniversityRanksCache } from '@/modules/results/results.ranks.service'
 
 /**
  * server.ts
@@ -13,6 +14,7 @@ const app = createApp()
 
 const server = app.listen(env.PORT, () => {
   logger.info(`RuleCraft AI backend listening on http://localhost:${env.PORT}`)
+  void warmUniversityRanksCache()
 })
 
 function shutdown(signal: string) {

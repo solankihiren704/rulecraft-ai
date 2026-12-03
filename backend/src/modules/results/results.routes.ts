@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express'
+import multer from 'multer'
 import { authenticate } from '@/middleware/authenticate'
 import { ApiError } from '@/middleware/errorHandler'
 import * as studentsRepo from '@/modules/students/students.repository'
@@ -15,6 +16,19 @@ import {
 
 export const resultsWorkflowRouter = Router()
 export const publicVerifyRouter = Router()
+
+const gradebookUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const isSpreadsheet =
+      /\.(xlsx|csv)$/i.test(file.originalname) ||
+      file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      file.mimetype === 'text/csv'
+    if (isSpreadsheet) cb(null, true)
+    else cb(new ApiError(400, 'Only .xlsx or .csv files are supported.'))
+  },
+})
 
 /**
  * Public Verification Endpoints (No login required)
@@ -145,14 +159,66 @@ resultsWorkflowRouter.get('/gradebook', async (req: Request, res: Response) => {
   const { getGradebookMatrix } = await import('./gradebook.store')
   const data = await getGradebookMatrix(
     {
+      departmentId: req.query.departmentId as string | undefined,
       programId: req.query.programId as string | undefined,
       semesterId: req.query.semesterId as string | undefined,
       subjectCode: req.query.subjectCode as string | undefined,
+      division: req.query.division as string | undefined,
     },
     req.user!
   )
 
   res.json({ success: true, data })
+})
+
+resultsWorkflowRouter.get('/gradebook/template', async (req: Request, res: Response) => {
+  if (req.user?.role === 'student') {
+    throw new ApiError(403, 'Students are not authorized to download gradebook templates.')
+  }
+
+  const { buildGradebookExcelTemplate } = await import('./gradebook.store')
+  const { buffer, filename } = await buildGradebookExcelTemplate(
+    {
+      departmentId: req.query.departmentId as string | undefined,
+      programId: req.query.programId as string | undefined,
+      semesterId: req.query.semesterId as string | undefined,
+      subjectCode: req.query.subjectCode as string | undefined,
+      division: req.query.division as string | undefined,
+    },
+    req.user!
+  )
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  res.send(buffer)
+})
+
+resultsWorkflowRouter.post('/gradebook/import', gradebookUpload.single('file'), async (req: Request, res: Response) => {
+  if (req.user?.role === 'student') {
+    throw new ApiError(403, 'Students are not authorized to import gradebook marks.')
+  }
+  if (!req.file) {
+    throw new ApiError(400, 'Attach a .xlsx or .csv marks file to import.')
+  }
+
+  const { importGradebookExcel } = await import('./gradebook.store')
+  const result = await importGradebookExcel(
+    req.file.buffer,
+    req.file.originalname,
+    {
+      programId: String(req.body?.programId || ''),
+      semesterId: req.body?.semesterId ? String(req.body.semesterId) : undefined,
+      subjectCode: String(req.body?.subjectCode || ''),
+      subjectName: req.body?.subjectName ? String(req.body.subjectName) : undefined,
+    },
+    req.user!
+  )
+
+  res.json({
+    success: true,
+    message: `Imported marks for ${result.savedCount} student(s) in ${result.subjectCode}.`,
+    data: result,
+  })
 })
 
 resultsWorkflowRouter.post('/gradebook/save', async (req: Request, res: Response) => {
@@ -161,7 +227,7 @@ resultsWorkflowRouter.post('/gradebook/save', async (req: Request, res: Response
   }
 
   const { saveGradebookEntries } = await import('./gradebook.store')
-  const { programId, semesterId, subjectCode, subjectName, entries, submitForModeration } = req.body
+  const { programId, semesterId, subjectCode, subjectName, division, entries, submitForModeration } = req.body
 
   const saveResult = await saveGradebookEntries(
     {
@@ -169,6 +235,7 @@ resultsWorkflowRouter.post('/gradebook/save', async (req: Request, res: Response
       semesterId,
       subjectCode,
       subjectName,
+      division,
       entries,
       submitForModeration,
     },
@@ -213,6 +280,28 @@ resultsWorkflowRouter.get('/ranks', async (req: Request, res: Response) => {
   })
 
   res.json({ success: true, data })
+})
+
+resultsWorkflowRouter.post('/ranks/recalculate', async (req: Request, res: Response) => {
+  if (req.user?.role === 'student') {
+    throw new ApiError(403, 'Only staff and administrators can trigger rank recalculation.')
+  }
+
+  const { recalculateUniversityRanks } = await import('./results.ranks.service')
+  const yearParam = req.body?.year ? parseInt(String(req.body.year), 10) : undefined
+
+  const data = await recalculateUniversityRanks({
+    programId: req.body?.programId || undefined,
+    departmentId: req.body?.departmentId || undefined,
+    year: Number.isNaN(yearParam) ? undefined : yearParam,
+    filterType: req.body?.filterType || 'all',
+  })
+
+  res.json({
+    success: true,
+    message: `Recalculated standings for ${data.stats.totalEvaluated} students in ${data.durationMs}ms.`,
+    data,
+  })
 })
 
 resultsWorkflowRouter.get('/ranks/export', async (req: Request, res: Response) => {

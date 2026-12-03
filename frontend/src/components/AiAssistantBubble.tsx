@@ -307,7 +307,7 @@ export default function AiAssistantBubble() {
   }
 
   return (
-    <>
+    <div className="print:hidden">
       {open && (
         <div
           role="dialog"
@@ -447,6 +447,6 @@ export default function AiAssistantBubble() {
       >
         {open ? <X size={22} /> : <MessageCircle size={22} />}
       </button>
-    </>
+    </div>
   )
 }

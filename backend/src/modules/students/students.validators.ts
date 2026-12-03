@@ -6,6 +6,7 @@ export const createStudentSchema = z.object({
   studentId: z.string().trim().min(3, 'Student ID is required.'),
   programId: z.string().uuid('Select a program.'),
   year: z.coerce.number().int().min(1).max(6),
+  division: z.string().trim().min(1).max(20).optional().default('Div A'),
   status: z.enum(['active', 'suspended', 'graduated']).default('active'),
   gpa: z.coerce.number().min(0, 'GPA cannot be negative.').max(10, 'GPA cannot exceed 10.'),
   attendance: z.coerce.number().min(0, 'Attendance cannot be negative.').max(100, 'Attendance cannot exceed 100%.').optional().default(85),
@@ -17,6 +18,7 @@ export const listStudentsQuerySchema = z.object({
   search: z.string().trim().optional(),
   programId: z.string().uuid().optional(),
   year: z.coerce.number().int().optional(),
+  division: z.string().trim().optional(),
   status: z.enum(['active', 'suspended', 'graduated']).optional(),
 })
 
@@ -35,6 +37,13 @@ export const importStudentRowSchema = z.object({
     }
     return val
   }, z.coerce.number().int().min(1, 'Year must be at least 1.').max(6, 'Year cannot exceed 6.')),
+  division: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .optional()
+    .default('Div A'),
   status: z
     .preprocess((val) => {
       if (typeof val === 'string') {
@@ -48,8 +57,8 @@ export const importStudentRowSchema = z.object({
     }, z.enum(['active', 'suspended', 'graduated']))
     .default('active'),
   gpa: z.preprocess(
-    (val) => (val === '' || val === undefined || val === null ? 3.5 : val),
-    z.coerce.number().min(0, 'GPA cannot be negative.').max(10, 'GPA cannot exceed 10.'),
+    (val) => (val === '' || val === undefined || val === null ? undefined : val),
+    z.coerce.number().min(0, 'GPA cannot be negative.').max(10, 'GPA cannot exceed 10.').optional(),
   ),
   attendance: z.preprocess((val) => {
     if (typeof val === 'string') {
@@ -63,6 +72,7 @@ export const importStudentRowSchema = z.object({
 export const importTemplateQuerySchema = z.object({
   departmentId: z.string().uuid().optional(),
   programId: z.string().uuid().optional(),
+  year: z.coerce.number().int().min(1).max(6).optional(),
 })
 
 // Bounded well above any real bulk-selection size — export renders every
@@ -77,9 +87,17 @@ export const exportStudentsSchema = z.object({
   format: z.enum(['csv', 'pdf']),
 })
 
+export const batchResultPdfSchema = z.object({
+  studentIds: z
+    .array(z.string().uuid())
+    .min(1, 'Select at least one student.')
+    .max(100, 'Batch marksheet PDF export is limited to 100 students at a time.'),
+})
+
 export type CreateStudentInput = z.infer<typeof createStudentSchema>
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>
 export type ListStudentsQuery = z.infer<typeof listStudentsQuerySchema>
 export type ImportStudentRow = z.infer<typeof importStudentRowSchema>
 export type ImportTemplateQuery = z.infer<typeof importTemplateQuerySchema>
 export type ExportStudentsInput = z.infer<typeof exportStudentsSchema>
+export type BatchResultPdfInput = z.infer<typeof batchResultPdfSchema>

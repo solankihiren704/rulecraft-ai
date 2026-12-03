@@ -34,6 +34,8 @@ import * as semestersApi from '@/api/semesters'
 import * as subjectsApi from '@/api/subjects'
 import * as studentsApi from '@/api/students'
 import * as academicStructureApi from '@/api/academic-structure'
+import * as allocationsApi from '@/api/allocations'
+import type { AssignableFacultyUser, FacultyAllocationItem } from '@/api/allocations'
 import { ApiRequestError } from '@/api/client'
 import { triggerBlobDownload } from '@/utils/download'
 import type { ImportSummary } from '@/api/academic-structure'
@@ -44,6 +46,7 @@ const tabs = [
   { id: 'programs', label: 'Programs' },
   { id: 'semesters', label: 'Semesters' },
   { id: 'subjects', label: 'Subjects' },
+  { id: 'allocations', label: 'Faculty Allocations' },
   { id: 'hierarchy', label: 'Hierarchy Map' },
 ] as const
 
@@ -74,6 +77,7 @@ export default function AcademicStructurePage() {
   const { user } = useAuth()
   const { showToast } = useToast()
   const canManage = user?.role === 'super_admin' || user?.role === 'registrar'
+  const canManageAllocations = user?.role === 'super_admin' || user?.role === 'registrar' || user?.role === 'hod'
   const [activeTab, setActiveTab] = useState<TabId>('departments')
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -115,6 +119,17 @@ export default function AcademicStructurePage() {
   const [expandedProgs, setExpandedProgs] = useState<Set<string>>(new Set())
   const [expandedSems, setExpandedSems] = useState<Set<string>>(new Set())
 
+  const [allocations, setAllocations] = useState<FacultyAllocationItem[]>([])
+  const [assignableFaculty, setAssignableFaculty] = useState<AssignableFacultyUser[]>([])
+  const [allocLoading, setAllocLoading] = useState(false)
+  const [allocDeptFilter, setAllocDeptFilter] = useState('all')
+  const [allocDivFilter, setAllocDivFilter] = useState('all')
+  const [allocModalOpen, setAllocModalOpen] = useState(false)
+  const [allocSubjectId, setAllocSubjectId] = useState('')
+  const [allocDivision, setAllocDivision] = useState('Div A')
+  const [allocFacultyId, setAllocFacultyId] = useState('')
+  const [savingAlloc, setSavingAlloc] = useState(false)
+
   async function loadData() {
     setLoading(true)
     setLoadError('')
@@ -141,6 +156,75 @@ export default function AcademicStructurePage() {
   useEffect(() => {
     loadData()
   }, [])
+
+  async function loadAllocations() {
+    setAllocLoading(true)
+    try {
+      const [rows, facultyRows] = await Promise.all([
+        allocationsApi.listAllocations({
+          departmentId: allocDeptFilter !== 'all' ? allocDeptFilter : undefined,
+          division: allocDivFilter !== 'all' ? allocDivFilter : undefined,
+        }),
+        allocationsApi.listAssignableFaculty(allocDeptFilter !== 'all' ? allocDeptFilter : undefined),
+      ])
+      setAllocations(rows)
+      setAssignableFaculty(facultyRows)
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to load faculty allocations.', 'error')
+    } finally {
+      setAllocLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'allocations') {
+      loadAllocations()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, allocDeptFilter, allocDivFilter])
+
+  async function handleInlineFacultyAssign(subjectId: string, division: string, facultyId: string) {
+    if (!facultyId) return
+    try {
+      const saved = await allocationsApi.upsertAllocation({ subjectId, division, facultyId })
+      setAllocations((prev) =>
+        prev.map((row) =>
+          row.subjectId === subjectId && row.division === division
+            ? {
+                ...row,
+                allocationId: saved.id,
+                facultyId: saved.facultyId,
+                facultyName: saved.facultyName,
+                facultyEmail: saved.facultyEmail,
+              }
+            : row,
+        ),
+      )
+      showToast(`Assigned ${saved.facultyName} to ${division}.`)
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to update faculty allocation.', 'error')
+    }
+  }
+
+  async function handleSaveNewAllocation(e: React.FormEvent) {
+    e.preventDefault()
+    if (!allocSubjectId || !allocFacultyId) return
+    setSavingAlloc(true)
+    try {
+      await allocationsApi.upsertAllocation({
+        subjectId: allocSubjectId,
+        division: allocDivision.trim() || 'Div A',
+        facultyId: allocFacultyId,
+      })
+      showToast('Faculty division allocation saved.')
+      setAllocModalOpen(false)
+      await loadAllocations()
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to save allocation.', 'error')
+    } finally {
+      setSavingAlloc(false)
+    }
+  }
 
   const q = searchQuery.trim().toLowerCase()
   const filteredDepartments = useMemo(
@@ -444,15 +528,39 @@ export default function AcademicStructurePage() {
             >
               <Upload size={15} /> Bulk import
             </button>
-            {activeTab !== 'hierarchy' && (
+            {activeTab === 'allocations' ? (
+              <button
+                onClick={() => {
+                  setAllocSubjectId(subjects[0]?.id ?? '')
+                  setAllocDivision('Div B')
+                  setAllocFacultyId(assignableFaculty[0]?.id ?? '')
+                  setAllocModalOpen(true)
+                }}
+                className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b]"
+              >
+                <Plus size={15} /> Assign Division Faculty
+              </button>
+            ) : activeTab !== 'hierarchy' ? (
               <button
                 onClick={openAdd}
                 className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b]"
               >
                 <Plus size={15} /> Add {activeTab.slice(0, -1)}
               </button>
-            )}
+            ) : null}
           </div>
+        ) : activeTab === 'allocations' && canManageAllocations ? (
+          <button
+            onClick={() => {
+              setAllocSubjectId(subjects[0]?.id ?? '')
+              setAllocDivision('Div B')
+              setAllocFacultyId(assignableFaculty[0]?.id ?? '')
+              setAllocModalOpen(true)
+            }}
+            className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b]"
+          >
+            <Plus size={15} /> Assign Division Faculty
+          </button>
         ) : (
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm">
             <Building2 size={14} className="text-indigo-600" />
@@ -817,6 +925,132 @@ export default function AcademicStructurePage() {
                 </div>
               </div>
             ))}
+
+          {activeTab === 'allocations' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] bg-white p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    value={allocDeptFilter}
+                    disabled={user?.role === 'hod'}
+                    onChange={(e) => setAllocDeptFilter(e.target.value)}
+                    className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-1.5 text-xs font-medium text-[#0f172a] outline-none"
+                  >
+                    {user?.role !== 'hod' && <option value="all">All Departments</option>}
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={allocDivFilter}
+                    onChange={(e) => setAllocDivFilter(e.target.value)}
+                    className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-1.5 text-xs font-medium text-[#0f172a] outline-none"
+                  >
+                    <option value="all">All Divisions</option>
+                    <option value="Div A">Div A</option>
+                    <option value="Div B">Div B</option>
+                    <option value="Div C">Div C</option>
+                  </select>
+                </div>
+                <span className="text-xs font-medium text-[#64748b]">
+                  Showing {allocations.filter((a) => !q || a.subjectName.toLowerCase().includes(q) || a.subjectCode.toLowerCase().includes(q) || (a.facultyName ?? '').toLowerCase().includes(q) || a.programName.toLowerCase().includes(q)).length} subject-division pairs
+                </span>
+              </div>
+
+              {allocLoading ? (
+                <div className="flex min-h-[30vh] items-center justify-center rounded-xl border border-[#e2e8f0] bg-white">
+                  <Loader2 className="animate-spin text-[#4f46e5]" size={26} />
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+                  <div className="max-h-[560px] overflow-x-auto overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 z-10 border-b border-[#e2e8f0] bg-[#f1f5f9] text-xs font-semibold text-[#475569]">
+                        <tr>
+                          <th className="px-4 py-3 text-left">Subject</th>
+                          <th className="px-4 py-3 text-left">Program / Sem</th>
+                          <th className="px-3 py-3 text-center">Division</th>
+                          <th className="px-4 py-3 text-left">Assigned Faculty</th>
+                          <th className="px-3 py-3 text-center">Marks Entered</th>
+                          <th className="px-4 py-3 text-center">Gradebook Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#e2e8f0]">
+                        {allocations
+                          .filter(
+                            (a) =>
+                              !q ||
+                              a.subjectName.toLowerCase().includes(q) ||
+                              a.subjectCode.toLowerCase().includes(q) ||
+                              (a.facultyName ?? '').toLowerCase().includes(q) ||
+                              a.programName.toLowerCase().includes(q),
+                          )
+                          .map((row) => (
+                            <tr key={`${row.subjectId}-${row.division}`} className="hover:bg-[#f8fafc]">
+                              <td className="px-4 py-3">
+                                <p className="font-semibold text-[#0f172a]">
+                                  <span className="font-mono text-[#4338ca]">{row.subjectCode}</span> — {row.subjectName}
+                                </p>
+                                <p className="text-[11px] text-[#64748b]">{row.departmentName}</p>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#475569]">
+                                <p className="font-medium text-[#0f172a]">{row.programCode} — {row.programName}</p>
+                                <p className="text-[11px] text-[#94a3b8]">{row.semesterName} (Year {row.semesterYear})</p>
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
+                                  {row.division}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                {canManageAllocations ? (
+                                  <select
+                                    value={row.facultyId ?? ''}
+                                    onChange={(e) => handleInlineFacultyAssign(row.subjectId, row.division, e.target.value)}
+                                    className="w-full max-w-[230px] rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0f172a] outline-none focus:border-[#4f46e5]"
+                                  >
+                                    <option value="">Unassigned</option>
+                                    {assignableFaculty
+                                      .filter((f) => !f.departmentId || f.departmentId === row.departmentId)
+                                      .map((f) => (
+                                        <option key={f.id} value={f.id}>
+                                          {f.name} ({f.role.toUpperCase()})
+                                        </option>
+                                      ))}
+                                  </select>
+                                ) : (
+                                  <span className="text-xs font-semibold text-[#0f172a]">{row.facultyName ?? 'Unassigned'}</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 text-center font-mono text-xs text-[#475569]">
+                                {row.enteredCount} / {row.studentCount}
+                              </td>
+                              <td className="px-4 py-3 text-center">
+                                {row.submissionStatus === 'submitted' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                                    <CheckCircle2 size={12} /> Submitted to HOD
+                                  </span>
+                                ) : row.submissionStatus === 'draft' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                                    Draft
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                                    Pending
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -1103,6 +1337,74 @@ export default function AcademicStructurePage() {
         )}
       </Modal>
 
+      <Modal
+        open={allocModalOpen}
+        title="Assign Faculty to Subject & Division"
+        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
+        onClose={() => setAllocModalOpen(false)}
+      >
+        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
+          <FormField label="Subject" htmlFor="alloc-subject" required>
+            <select
+              id="alloc-subject"
+              value={allocSubjectId}
+              onChange={(e) => setAllocSubjectId(e.target.value)}
+              className={inputClassName}
+            >
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Division" htmlFor="alloc-division" required>
+            <select
+              id="alloc-division"
+              value={allocDivision}
+              onChange={(e) => setAllocDivision(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="Div A">Div A</option>
+              <option value="Div B">Div B</option>
+              <option value="Div C">Div C</option>
+            </select>
+          </FormField>
+          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
+            <select
+              id="alloc-faculty"
+              value={allocFacultyId}
+              onChange={(e) => setAllocFacultyId(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="">Select faculty...</option>
+              {assignableFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setAllocModalOpen(false)}
+              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
+              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
+            >
+              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
+              Save Allocation
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={!!deletingDept}
         title="Delete department"
@@ -1111,6 +1413,74 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteDept}
         onCancel={() => setDeletingDept(null)}
       />
+      <Modal
+        open={allocModalOpen}
+        title="Assign Faculty to Subject & Division"
+        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
+        onClose={() => setAllocModalOpen(false)}
+      >
+        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
+          <FormField label="Subject" htmlFor="alloc-subject" required>
+            <select
+              id="alloc-subject"
+              value={allocSubjectId}
+              onChange={(e) => setAllocSubjectId(e.target.value)}
+              className={inputClassName}
+            >
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Division" htmlFor="alloc-division" required>
+            <select
+              id="alloc-division"
+              value={allocDivision}
+              onChange={(e) => setAllocDivision(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="Div A">Div A</option>
+              <option value="Div B">Div B</option>
+              <option value="Div C">Div C</option>
+            </select>
+          </FormField>
+          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
+            <select
+              id="alloc-faculty"
+              value={allocFacultyId}
+              onChange={(e) => setAllocFacultyId(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="">Select faculty...</option>
+              {assignableFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setAllocModalOpen(false)}
+              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
+              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
+            >
+              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
+              Save Allocation
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={!!deletingProg}
         title="Delete program"
@@ -1119,6 +1489,74 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteProg}
         onCancel={() => setDeletingProg(null)}
       />
+      <Modal
+        open={allocModalOpen}
+        title="Assign Faculty to Subject & Division"
+        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
+        onClose={() => setAllocModalOpen(false)}
+      >
+        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
+          <FormField label="Subject" htmlFor="alloc-subject" required>
+            <select
+              id="alloc-subject"
+              value={allocSubjectId}
+              onChange={(e) => setAllocSubjectId(e.target.value)}
+              className={inputClassName}
+            >
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Division" htmlFor="alloc-division" required>
+            <select
+              id="alloc-division"
+              value={allocDivision}
+              onChange={(e) => setAllocDivision(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="Div A">Div A</option>
+              <option value="Div B">Div B</option>
+              <option value="Div C">Div C</option>
+            </select>
+          </FormField>
+          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
+            <select
+              id="alloc-faculty"
+              value={allocFacultyId}
+              onChange={(e) => setAllocFacultyId(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="">Select faculty...</option>
+              {assignableFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setAllocModalOpen(false)}
+              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
+              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
+            >
+              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
+              Save Allocation
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={!!deletingSem}
         title="Delete semester"
@@ -1127,6 +1565,74 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteSem}
         onCancel={() => setDeletingSem(null)}
       />
+      <Modal
+        open={allocModalOpen}
+        title="Assign Faculty to Subject & Division"
+        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
+        onClose={() => setAllocModalOpen(false)}
+      >
+        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
+          <FormField label="Subject" htmlFor="alloc-subject" required>
+            <select
+              id="alloc-subject"
+              value={allocSubjectId}
+              onChange={(e) => setAllocSubjectId(e.target.value)}
+              className={inputClassName}
+            >
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Division" htmlFor="alloc-division" required>
+            <select
+              id="alloc-division"
+              value={allocDivision}
+              onChange={(e) => setAllocDivision(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="Div A">Div A</option>
+              <option value="Div B">Div B</option>
+              <option value="Div C">Div C</option>
+            </select>
+          </FormField>
+          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
+            <select
+              id="alloc-faculty"
+              value={allocFacultyId}
+              onChange={(e) => setAllocFacultyId(e.target.value)}
+              className={inputClassName}
+            >
+              <option value="">Select faculty...</option>
+              {assignableFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setAllocModalOpen(false)}
+              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
+              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
+            >
+              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
+              Save Allocation
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={!!deletingSubj}
         title="Delete subject"

@@ -5,12 +5,14 @@ export interface ListStudentsParams {
   search?: string
   programId?: string
   year?: number
+  division?: string
   status?: StudentStatus
 }
 
 export interface ImportTemplateParams {
   departmentId?: string
   programId?: string
+  year?: number
 }
 
 export interface ImportRowResult {
@@ -32,6 +34,7 @@ export interface ImportSummary {
   totalRows: number
   createdCount: number
   failedCount: number
+  marksImportedCount?: number
   autoProvisioned?: AutoProvisionSummary
   results: ImportRowResult[]
   createdStudentIds?: string[]
@@ -43,6 +46,7 @@ export interface StudentInput {
   studentId: string
   programId: string
   year: number
+  division?: string
   status: StudentStatus
   gpa: number
   attendance?: number
@@ -104,9 +108,13 @@ export interface SubjectResult {
   credits: number
   maxMarks: number
   marksObtained: number
+  internalMarks?: number
+  midSemMarks?: number
+  endSemMarks?: number
   grade: string
   gradePoints: number
-  status: 'passed' | 'passed_with_grace' | 'failed'
+  status: 'passed' | 'passed_with_grace' | 'failed' | 'pending'
+  marksEntered?: boolean
   graceMarksApplied?: number
 }
 
@@ -172,7 +180,7 @@ export interface StudentResultData {
   regulationVerdict: {
     regulationName: string
     regulationCode: string
-    outcome: 'promoted' | 'promoted_with_atkt' | 'distinction' | 'detained'
+    outcome: 'promoted' | 'promoted_with_atkt' | 'distinction' | 'detained' | 'pending'
     outcomeLabel: string
     ruleEvaluations: {
       ruleName: string
@@ -196,6 +204,13 @@ export async function downloadResultPdf(id: string): Promise<{ blob: Blob; filen
   const disposition = res.headers['content-disposition'] as string | undefined
   const match = disposition?.match(/filename="([^"]+)"/)
   return { blob: res.data, filename: match?.[1] ?? `marksheet-${id}.pdf` }
+}
+
+export async function downloadBatchResultPdf(studentIds: string[]): Promise<{ blob: Blob; filename: string }> {
+  const res = await apiClient.post<Blob>('/students/results/batch-pdf', { studentIds }, { responseType: 'blob' })
+  const disposition = res.headers['content-disposition'] as string | undefined
+  const match = disposition?.match(/filename="([^"]+)"/)
+  return { blob: res.data, filename: match?.[1] ?? `lj-batch-marksheets-${new Date().toISOString().slice(0, 10)}.pdf` }
 }
 
 export interface PublicVerificationResponse {

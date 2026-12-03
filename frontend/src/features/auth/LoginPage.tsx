@@ -18,9 +18,9 @@ const DEMO_PASSWORD = 'Demo@1234'
 
 const demoAccounts = [
   { role: 'Super Admin', email: 'aarav.kulkarni@rulecraft.edu' },
-  { role: 'HOD (CSE)', email: 'meera.nair@rulecraft.edu' },
-  { role: 'Faculty', email: 'devendra.sharma@rulecraft.edu' },
-  { role: 'Student (Roll No)', email: 'STU2024001' },
+  { role: 'HOD (LJIET)', email: 'hod.ljiet@ljku.edu.in' },
+  { role: 'Faculty (LJIET)', email: 'faculty.ljiet@ljku.edu.in' },
+  { role: 'Student (Roll No)', email: '2024BTCE001' },
 ]
 
 export default function LoginPage() {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import {
   TableProperties,
   Save,
@@ -13,14 +13,20 @@ import {
   BookOpen,
   ShieldCheck,
   RefreshCw,
+  FileSpreadsheet,
+  Upload,
 } from 'lucide-react'
 import { useToast } from '@/contexts/ToastContext'
+import Modal from '@/components/ui/Modal'
 import {
+  downloadGradebookTemplate,
   getGradebookMatrix,
+  importGradebookMarks,
   saveGradebookMatrix,
   type GradebookMatrixResponse,
   type GradebookStudentRow,
 } from '@/api/gradebook'
+import { triggerBlobDownload } from '@/utils/download'
 import { ApiRequestError } from '@/api/client'
 
 const gradeBadgeColors: Record<string, string> = {
@@ -49,34 +55,47 @@ export default function GradebookPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [downloadingSheet, setDownloadingSheet] = useState(false)
+  const [importingSheet, setImportingSheet] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [data, setData] = useState<GradebookMatrixResponse | null>(null)
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState('')
   const [selectedProgramId, setSelectedProgramId] = useState('')
   const [selectedSemesterId, setSelectedSemesterId] = useState('')
   const [selectedSubjectCode, setSelectedSubjectCode] = useState('')
+  const [selectedDivision, setSelectedDivision] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'grace' | 'failed'>('all')
+  const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'grace' | 'failed' | 'pending'>('all')
 
   // Editable rows state
   const [rows, setRows] = useState<GradebookStudentRow[]>([])
   const [isDirty, setIsDirty] = useState(false)
   const [liveRegulationCheck, setLiveRegulationCheck] = useState(true)
+  const [validationModalOpen, setValidationModalOpen] = useState(false)
+  const [validationBannerVisible, setValidationBannerVisible] = useState(false)
 
   // Load Gradebook
-  async function loadGradebook(progId?: string, semId?: string, subCode?: string) {
+  async function loadGradebook(deptId?: string, progId?: string, semId?: string, subCode?: string, div?: string) {
     setLoading(true)
     try {
       const response = await getGradebookMatrix({
-        programId: progId || selectedProgramId || undefined,
-        semesterId: semId || selectedSemesterId || undefined,
-        subjectCode: subCode || selectedSubjectCode || undefined,
+        departmentId: deptId !== undefined ? deptId || undefined : selectedDepartmentId || undefined,
+        programId: progId !== undefined ? progId || undefined : selectedProgramId || undefined,
+        semesterId: semId !== undefined ? semId || undefined : selectedSemesterId || undefined,
+        subjectCode: subCode !== undefined ? subCode || undefined : selectedSubjectCode || undefined,
+        division: div !== undefined ? div || undefined : selectedDivision || undefined,
       })
       setData(response)
       setRows(response.students)
       setIsDirty(false)
 
+      if (response.selectedDepartment) setSelectedDepartmentId(response.selectedDepartment.id)
       if (response.selectedProgram) setSelectedProgramId(response.selectedProgram.id)
       if (response.selectedSemester) setSelectedSemesterId(response.selectedSemester.id)
+      else setSelectedSemesterId('')
       if (response.selectedSubject) setSelectedSubjectCode(response.selectedSubject.code)
+      else setSelectedSubjectCode('')
+      if (response.selectedDivision) setSelectedDivision(response.selectedDivision)
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to load gradebook', 'error')
     } finally {
@@ -89,22 +108,37 @@ export default function GradebookPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  function handleDepartmentChange(newDeptId: string) {
+    setSelectedDepartmentId(newDeptId)
+    setSelectedProgramId('')
+    setSelectedSemesterId('')
+    setSelectedSubjectCode('')
+    setSelectedDivision('all')
+    loadGradebook(newDeptId, '', '', '', 'all')
+  }
+
   function handleProgramChange(newProgramId: string) {
     setSelectedProgramId(newProgramId)
     setSelectedSemesterId('')
     setSelectedSubjectCode('')
-    loadGradebook(newProgramId, '', '')
+    setSelectedDivision('all')
+    loadGradebook(selectedDepartmentId, newProgramId, '', '', 'all')
   }
 
   function handleSemesterChange(newSemesterId: string) {
     setSelectedSemesterId(newSemesterId)
     setSelectedSubjectCode('')
-    loadGradebook(selectedProgramId, newSemesterId, '')
+    loadGradebook(selectedDepartmentId, selectedProgramId, newSemesterId, '', selectedDivision)
   }
 
   function handleSubjectChange(newSubjectCode: string) {
     setSelectedSubjectCode(newSubjectCode)
-    loadGradebook(selectedProgramId, selectedSemesterId, newSubjectCode)
+    loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, newSubjectCode, selectedDivision)
+  }
+
+  function handleDivisionChange(newDivision: string) {
+    setSelectedDivision(newDivision)
+    loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode, newDivision)
   }
 
   // Update cell mark
@@ -149,6 +183,7 @@ export default function GradebookPage() {
           grade,
           gradePoints,
           status,
+          marksEntered: true,
           graceMarksApplied: graceMarksApplied > 0 ? graceMarksApplied : undefined,
           isCustomSaved: false, // marked modified
         }
@@ -162,6 +197,7 @@ export default function GradebookPage() {
     let count = 0
     setRows((prev) =>
       prev.map((r) => {
+        if (r.marksEntered === false || r.status === 'pending') return r
         const raw = r.internalMarks + r.midSemMarks + r.endSemMarks
         if (raw >= 35 && raw < 40) {
           count++
@@ -172,6 +208,7 @@ export default function GradebookPage() {
             graceMarksApplied: 40 - raw,
             grade: 'C',
             gradePoints: 5,
+            marksEntered: true,
             isCustomSaved: false,
           }
         }
@@ -186,9 +223,94 @@ export default function GradebookPage() {
     }
   }
 
+  async function handleDownloadMarksSheet() {
+    if (!selectedProgramId || !selectedSubjectCode) {
+      showToast('Select a program and subject first.', 'error')
+      return
+    }
+    setDownloadingSheet(true)
+    try {
+      const { blob, filename } = await downloadGradebookTemplate({
+        departmentId: selectedDepartmentId || undefined,
+        programId: selectedProgramId,
+        semesterId: selectedSemesterId || undefined,
+        subjectCode: selectedSubjectCode,
+        division: selectedDivision,
+      })
+      triggerBlobDownload(blob, filename)
+      showToast('Marks entry sheet downloaded.')
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to download marks sheet.', 'error')
+    } finally {
+      setDownloadingSheet(false)
+    }
+  }
+
+  async function handleImportMarksFile(file: File) {
+    if (!selectedProgramId || !selectedSubjectCode) {
+      showToast('Select a program and subject before importing marks.', 'error')
+      return
+    }
+    setImportingSheet(true)
+    try {
+      const res = await importGradebookMarks(file, {
+        programId: selectedProgramId,
+        semesterId: selectedSemesterId || undefined,
+        subjectCode: selectedSubjectCode,
+        subjectName: data?.selectedSubject?.name,
+      })
+      showToast(
+        res.skippedCount > 0
+          ? `Imported marks for ${res.savedCount} student(s); ${res.skippedCount} skipped.`
+          : `Imported marks for ${res.savedCount} student(s) in ${res.subjectCode}.`,
+        'success'
+      )
+      await loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode)
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to import marks sheet.', 'error')
+    } finally {
+      setImportingSheet(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const validationCheck = useMemo(() => {
+    const missingRows = rows.filter((r) => r.marksEntered === false || r.status === 'pending')
+    const unappliedGraceRows = rows.filter((r) => {
+      if (r.marksEntered === false || r.status === 'pending') return false
+      const raw = r.internalMarks + r.midSemMarks + r.endSemMarks
+      return raw >= 35 && raw < 40 && r.status !== 'passed_with_grace'
+    })
+    const isBlocked = !liveRegulationCheck || missingRows.length > 0
+    return {
+      missingRows,
+      unappliedGraceRows,
+      regulationOff: !liveRegulationCheck,
+      isBlocked,
+      hasWarnings: isBlocked || unappliedGraceRows.length > 0,
+    }
+  }, [rows, liveRegulationCheck])
+
+  function handleRequestSubmitToHod() {
+    if (rows.length === 0) return
+    if (validationCheck.hasWarnings) {
+      setValidationBannerVisible(true)
+      setValidationModalOpen(true)
+      return
+    }
+    setValidationBannerVisible(false)
+    handleSave(true)
+  }
+
   // Save handler
   async function handleSave(submitForModeration = false) {
     if (!data?.selectedSubject) return
+
+    const enteredRows = rows.filter((r) => r.marksEntered !== false && r.status !== 'pending')
+    if (enteredRows.length === 0) {
+      showToast('Enter marks for at least one student before saving.', 'error')
+      return
+    }
 
     if (submitForModeration) setSubmitting(true)
     else setSaving(true)
@@ -199,12 +321,14 @@ export default function GradebookPage() {
         semesterId: selectedSemesterId,
         subjectCode: data.selectedSubject.code,
         subjectName: data.selectedSubject.name,
-        entries: rows.map((r) => ({
+        division: selectedDivision,
+        entries: enteredRows.map((r) => ({
           studentId: r.studentId,
           internalMarks: r.internalMarks,
           midSemMarks: r.midSemMarks,
           endSemMarks: r.endSemMarks,
           graceMarksApplied: r.graceMarksApplied,
+          marksEntered: true,
         })),
         submitForModeration,
       }
@@ -218,7 +342,7 @@ export default function GradebookPage() {
         'success'
       )
       // Reload to reflect saved markers
-      loadGradebook(selectedProgramId, selectedSemesterId, selectedSubjectCode)
+      loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode)
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to save gradebook.', 'error')
     } finally {
@@ -240,23 +364,27 @@ export default function GradebookPage() {
       if (filterStatus === 'passed') return r.status === 'passed'
       if (filterStatus === 'grace') return r.status === 'passed_with_grace'
       if (filterStatus === 'failed') return r.status === 'failed'
+      if (filterStatus === 'pending') return r.status === 'pending' || r.marksEntered === false
       return true
     })
   }, [rows, searchQuery, filterStatus])
 
-  // Statistics
+  // Statistics (calculated over entered rows only, so pending rows don't skew averages)
   const stats = useMemo(() => {
-    if (rows.length === 0) return { avg: 0, passRate: 0, passed: 0, failed: 0, grace: 0 }
-    const totalSum = rows.reduce((acc, r) => acc + r.totalMarks, 0)
-    const passed = rows.filter((r) => r.status === 'passed').length
-    const grace = rows.filter((r) => r.status === 'passed_with_grace').length
-    const failed = rows.filter((r) => r.status === 'failed').length
+    const entered = rows.filter((r) => r.marksEntered !== false && r.status !== 'pending')
+    const pending = rows.length - entered.length
+    if (entered.length === 0) return { avg: 0, passRate: 0, passed: 0, failed: 0, grace: 0, pending }
+    const totalSum = entered.reduce((acc, r) => acc + r.totalMarks, 0)
+    const passed = entered.filter((r) => r.status === 'passed').length
+    const grace = entered.filter((r) => r.status === 'passed_with_grace').length
+    const failed = entered.filter((r) => r.status === 'failed').length
     return {
-      avg: Math.round((totalSum / rows.length) * 10) / 10,
-      passRate: Math.round(((passed + grace) / rows.length) * 1000) / 10,
+      avg: Math.round((totalSum / entered.length) * 10) / 10,
+      passRate: Math.round(((passed + grace) / entered.length) * 1000) / 10,
       passed,
       grace,
       failed,
+      pending,
     }
   }, [rows])
 
@@ -267,14 +395,39 @@ export default function GradebookPage() {
         <div className="absolute right-0 top-0 -mr-16 -mt-16 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl" />
         <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-300">
-              <TableProperties size={13} />
-              Continuous Academic Assessment
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-300">
+                <TableProperties size={13} />
+                Continuous Academic Assessment
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/10 px-3 py-1 text-xs font-bold text-sky-200">
+                {selectedDivision === 'all' ? 'All Divisions' : selectedDivision}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                  data?.submissionStatus === 'submitted'
+                    ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                    : data?.submissionStatus === 'draft'
+                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                      : 'border-slate-500/40 bg-slate-500/15 text-slate-300'
+                }`}
+              >
+                {data?.submissionStatus === 'submitted'
+                  ? 'Submitted to HOD'
+                  : data?.submissionStatus === 'draft'
+                    ? 'Draft Saved'
+                    : 'Pending Marks'}
+              </span>
             </div>
             <h1 className="mt-3 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               Faculty Gradebook Matrix
             </h1>
             <p className="mt-1 text-sm text-slate-300">
+              {data?.assignedFaculty ? (
+                <>
+                  Assigned Faculty: <strong className="text-white">{data.assignedFaculty.name}</strong> ({data.assignedFaculty.email}) ·{' '}
+                </>
+              ) : null}
               Spreadsheet-style marks entry with live grade compilation, automatic condonation rules, and one-click moderation dispatch.
             </p>
           </div>
@@ -295,7 +448,7 @@ export default function GradebookPage() {
               Save Draft
             </button>
             <button
-              onClick={() => handleSave(true)}
+              onClick={handleRequestSubmitToHod}
               disabled={saving || submitting || rows.length === 0}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 disabled:opacity-50"
             >
@@ -327,8 +480,24 @@ export default function GradebookPage() {
       </div>
 
       {/* Selectors & Filters */}
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
+          {/* Department Select */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Department:</span>
+            <select
+              value={selectedDepartmentId}
+              onChange={(e) => handleDepartmentChange(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+            >
+              {data?.departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.code} — {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Program Select */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-slate-500">Program:</span>
@@ -376,39 +545,137 @@ export default function GradebookPage() {
               ))}
             </select>
           </div>
+
+          {/* Division Select */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Division:</span>
+            <select
+              value={selectedDivision}
+              onChange={(e) => handleDivisionChange(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="all">All Divisions</option>
+              {(data?.divisions ?? ['Div A']).map((div) => (
+                <option key={div} value={div}>
+                  {div}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* Quick Tools */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setLiveRegulationCheck((prev) => !prev)}
-            title="Toggle live LJ University regulation evaluation (attendance thresholds, pass/fail criteria, grace eligibility)"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+        {/* Quick Tools & Grouped Regulation Guardrail */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 p-1">
+            <button
+              onClick={handleDownloadMarksSheet}
+              disabled={downloadingSheet || !selectedSubjectCode}
+              title="Download pre-populated Excel marks entry sheet for this department, program & subject"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+            >
+              {downloadingSheet ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
+              Marks Sheet (.xlsx)
+            </button>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importingSheet || !selectedSubjectCode}
+              title="Upload completed Excel marks sheet for this subject"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+            >
+              {importingSheet ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+              Import Marks (.xlsx)
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.csv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) handleImportMarksFile(f)
+              }}
+            />
+          </div>
+
+          <div
+            className={`flex flex-wrap items-center gap-1.5 rounded-xl border p-1 ${
               liveRegulationCheck
-                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs'
-                : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+                ? 'border-indigo-200 bg-indigo-50/60'
+                : 'border-amber-300 bg-amber-50/80'
             }`}
           >
-            <Sliders size={13} className={liveRegulationCheck ? 'text-indigo-600' : 'text-slate-400'} />
-            <span>⚡ LJ Regulation Check: {liveRegulationCheck ? 'ON' : 'OFF'}</span>
-          </button>
-          <button
-            onClick={applyGraceToAll}
-            title="Automatically condone borderline students scoring 35-39 to 40 per university grace rules"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 transition hover:bg-purple-100"
-          >
-            <Sparkles size={13} />
-            Apply Grace (35-39)
-          </button>
+            <button
+              onClick={() => setLiveRegulationCheck((prev) => !prev)}
+              title="Toggle live LJ University regulation evaluation (attendance thresholds, pass/fail criteria, grace eligibility)"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                liveRegulationCheck
+                  ? 'border-indigo-300 bg-white text-indigo-700 shadow-2xs'
+                  : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              <Sliders size={13} className={liveRegulationCheck ? 'text-indigo-600' : 'text-amber-600'} />
+              <span>⚡ Regulation Check: {liveRegulationCheck ? 'ON' : 'OFF'}</span>
+            </button>
+            <button
+              onClick={applyGraceToAll}
+              title="Apply LJ University passing & grace condonation rules (35-39 -> 40) across all entered students"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-purple-700"
+            >
+              <Sparkles size={13} />
+              Apply Rules to All
+            </button>
+            <span
+              className={`px-2 text-[11px] font-bold ${
+                !validationCheck.isBlocked ? 'text-emerald-700' : 'text-amber-800'
+              }`}
+            >
+              {!liveRegulationCheck
+                ? 'Check OFF'
+                : validationCheck.missingRows.length > 0
+                  ? `${validationCheck.missingRows.length} Pending`
+                  : 'Verified'}
+            </span>
+          </div>
+
           <button
             onClick={() => loadGradebook()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
             title="Reload from server"
           >
             <RefreshCw size={13} />
           </button>
         </div>
       </div>
+
+      {validationBannerVisible && validationCheck.hasWarnings && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-2xs sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-bold">Pre-Submission Validation Required before HOD Dispatch</p>
+              <p className="mt-0.5 text-amber-900">
+                {validationCheck.regulationOff && 'Regulation Check is currently OFF. '}
+                {validationCheck.missingRows.length > 0 &&
+                  `${validationCheck.missingRows.length} student(s) still have missing marks (${validationCheck.missingRows
+                    .slice(0, 4)
+                    .map((r) => r.studentCode)
+                    .join(', ')}${validationCheck.missingRows.length > 4 ? '…' : ''}). `}
+                {validationCheck.unappliedGraceRows.length > 0 &&
+                  `${validationCheck.unappliedGraceRows.length} borderline student(s) qualify for grace rules.`}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setValidationModalOpen(true)}
+            className="shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-bold text-amber-900 hover:bg-amber-100"
+          >
+            Review Issues
+          </button>
+        </div>
+      )}
 
       {liveRegulationCheck && (
         <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/50 to-white px-4 py-2.5 text-xs text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
@@ -419,6 +686,42 @@ export default function GradebookPage() {
           <span className="font-mono text-[11px] font-bold text-indigo-700 uppercase tracking-wide">
             AP-2024 Policy
           </span>
+        </div>
+      )}
+
+      {/* Subject Marks Breakdown Quick Summary */}
+      {data?.subjectSummary && data.subjectSummary.appearedCount > 0 && (
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:grid-cols-6">
+          <div className="rounded-lg bg-slate-50 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Appeared</p>
+            <p className="font-display text-sm font-bold text-slate-900">
+              {data.subjectSummary.appearedCount} / {rows.length}
+            </p>
+          </div>
+          <div className="rounded-lg bg-indigo-50/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Internal Avg (/30)</p>
+            <p className="font-display text-sm font-bold text-indigo-900">{data.subjectSummary.internalAvg}</p>
+          </div>
+          <div className="rounded-lg bg-sky-50/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-700">Mid-Sem Avg (/20)</p>
+            <p className="font-display text-sm font-bold text-sky-900">{data.subjectSummary.midSemAvg}</p>
+          </div>
+          <div className="rounded-lg bg-emerald-50/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">End-Sem Avg (/50)</p>
+            <p className="font-display text-sm font-bold text-emerald-900">{data.subjectSummary.endSemAvg}</p>
+          </div>
+          <div className="rounded-lg bg-amber-50/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">High / Low</p>
+            <p className="font-display text-sm font-bold text-amber-900">
+              {data.subjectSummary.highest} / {data.subjectSummary.lowest}
+            </p>
+          </div>
+          <div className="rounded-lg bg-purple-50/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-purple-700">Subject Pass %</p>
+            <p className="font-display text-sm font-bold text-purple-900">
+              {data.subjectSummary.passRate}% ({data.subjectSummary.failedCount} fail)
+            </p>
+          </div>
         </div>
       )}
 
@@ -435,8 +738,8 @@ export default function GradebookPage() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {(['all', 'passed', 'grace', 'failed'] as const).map((st) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['all', 'passed', 'grace', 'failed', 'pending'] as const).map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
@@ -446,7 +749,7 @@ export default function GradebookPage() {
                   : 'bg-white text-slate-600 hover:bg-slate-100'
               }`}
             >
-              {st === 'grace' ? 'Passed with Grace' : st}
+              {st === 'grace' ? 'Passed with Grace' : st === 'pending' ? `Pending (${stats.pending})` : st}
             </button>
           ))}
         </div>
@@ -536,7 +839,8 @@ export default function GradebookPage() {
                           type="number"
                           min={0}
                           max={30}
-                          value={stu.internalMarks}
+                          placeholder="—"
+                          value={stu.marksEntered === false ? '' : stu.internalMarks}
                           onChange={(e) => updateStudentMarks(stu.studentId, 'internalMarks', e.target.value)}
                           className="w-16 rounded-lg border border-slate-200 bg-white py-1 text-center font-mono text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
@@ -548,7 +852,8 @@ export default function GradebookPage() {
                           type="number"
                           min={0}
                           max={20}
-                          value={stu.midSemMarks}
+                          placeholder="—"
+                          value={stu.marksEntered === false ? '' : stu.midSemMarks}
                           onChange={(e) => updateStudentMarks(stu.studentId, 'midSemMarks', e.target.value)}
                           className="w-16 rounded-lg border border-slate-200 bg-white py-1 text-center font-mono text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
@@ -560,7 +865,8 @@ export default function GradebookPage() {
                           type="number"
                           min={0}
                           max={50}
-                          value={stu.endSemMarks}
+                          placeholder="—"
+                          value={stu.marksEntered === false ? '' : stu.endSemMarks}
                           onChange={(e) => updateStudentMarks(stu.studentId, 'endSemMarks', e.target.value)}
                           className="w-16 rounded-lg border border-slate-200 bg-white py-1 text-center font-mono text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
@@ -568,8 +874,8 @@ export default function GradebookPage() {
 
                       {/* Total */}
                       <td className="px-3 py-3.5 text-center">
-                        <span className="font-mono text-sm font-bold text-slate-900">
-                          {stu.totalMarks}
+                        <span className={`font-mono text-sm font-bold ${stu.marksEntered === false ? 'text-slate-400' : 'text-slate-900'}`}>
+                          {stu.marksEntered === false ? '—' : stu.totalMarks}
                         </span>
                       </td>
 
@@ -577,16 +883,20 @@ export default function GradebookPage() {
                       <td className="px-3 py-3.5 text-center">
                         <span
                           className={`inline-block rounded-md border px-2 py-0.5 font-display text-xs font-bold ${
-                            gradeBadgeColors[stu.grade] || 'bg-slate-50 text-slate-700'
+                            gradeBadgeColors[stu.grade] || 'border-slate-200 bg-slate-50 text-slate-500'
                           }`}
                         >
-                          {stu.grade} ({stu.gradePoints})
+                          {stu.marksEntered === false ? '—' : `${stu.grade} (${stu.gradePoints})`}
                         </span>
                       </td>
 
                       {/* Status Badge */}
                       <td className="px-3 py-3.5 text-center">
-                        {stu.status === 'passed_with_grace' ? (
+                        {stu.status === 'pending' || stu.marksEntered === false ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                            Pending
+                          </span>
+                        ) : stu.status === 'passed_with_grace' ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700">
                             <Sparkles size={10} />
                             Grace (+{stu.graceMarksApplied})
@@ -622,6 +932,13 @@ export default function GradebookPage() {
                                 </span>
                               )
                             }
+                            if (stu.status === 'pending' || stu.marksEntered === false) {
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                  Awaiting Marks
+                                </span>
+                              )
+                            }
                             if (stu.status === 'passed_with_grace') {
                               return (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 border border-purple-200 px-2 py-0.5 text-[10px] font-bold text-purple-700">
@@ -651,6 +968,10 @@ export default function GradebookPage() {
                           <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
                             <CheckCircle2 size={12} /> Saved
                           </span>
+                        ) : stu.marksEntered === false ? (
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            Not Entered
+                          </span>
                         ) : (
                           <span className="text-[11px] text-amber-600 font-medium">
                             Draft
@@ -674,6 +995,102 @@ export default function GradebookPage() {
           <span>Showing {filteredRows.length} of {rows.length} students</span>
         </div>
       </div>
+
+      {/* Pre-Submission Validation Guardrail Modal */}
+      <Modal
+        open={validationModalOpen}
+        title="Pre-Submission Validation Guardrail"
+        description="Complete all required marks and regulation checks before dispatching this subject to the HOD."
+        onClose={() => setValidationModalOpen(false)}
+        widthClassName="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          {validationCheck.regulationOff && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold">1. Live Regulation Check is OFF</p>
+                <button
+                  type="button"
+                  onClick={() => setLiveRegulationCheck(true)}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700"
+                >
+                  Turn ON Regulation Check
+                </button>
+              </div>
+              <p className="mt-1 text-amber-900">
+                Faculty must verify attendance thresholds, pass scores, and grace rules before HOD submission.
+              </p>
+            </div>
+          )}
+
+          {validationCheck.missingRows.length > 0 && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-950">
+              <p className="font-bold">
+                Missing Student Marks ({validationCheck.missingRows.length} of {rows.length} students)
+              </p>
+              <p className="mt-0.5 text-rose-800">
+                Enter Internal, Mid-Sem, and End-Sem marks (or import via Excel) for the following students:
+              </p>
+              <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-rose-200 bg-white divide-y divide-rose-100">
+                {validationCheck.missingRows.slice(0, 12).map((r) => (
+                  <div key={r.studentId} className="flex items-center justify-between px-3 py-1.5">
+                    <span className="font-semibold text-slate-900">{r.studentName}</span>
+                    <span className="font-mono text-[11px] text-rose-700">{r.studentCode}</span>
+                  </div>
+                ))}
+                {validationCheck.missingRows.length > 12 && (
+                  <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                    +{validationCheck.missingRows.length - 12} more pending students
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {validationCheck.unappliedGraceRows.length > 0 && (
+            <div className="rounded-xl border border-purple-200 bg-purple-50 p-3.5 text-purple-950">
+              <p className="font-bold">
+                Borderline Students Eligible for Grace Rules ({validationCheck.unappliedGraceRows.length})
+              </p>
+              <p className="mt-1 text-purple-800">
+                Apply LJ University grace condonation (35–39 → 40) before submitting to HOD.
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setFilterStatus('pending')
+                setValidationModalOpen(false)
+              }}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Filter Missing Rows
+            </button>
+            {!validationCheck.isBlocked && validationCheck.unappliedGraceRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  applyGraceToAll()
+                  setValidationModalOpen(false)
+                }}
+                className="rounded-lg bg-purple-600 px-4 py-2 font-bold text-white hover:bg-purple-700"
+              >
+                Apply Rules to All
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setValidationModalOpen(false)}
+              className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

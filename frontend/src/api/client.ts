@@ -98,6 +98,10 @@ export async function refreshSession(): Promise<AuthSessionPayload | null> {
 apiClient.interceptors.response.use(
   (res) => res,
   async (error: AxiosError<ApiErrorPayload>) => {
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED' || error.name === 'CanceledError') {
+      return Promise.reject(error)
+    }
+
     const config = error.config as RetriableConfig | undefined
     const status = error.response?.status
     const url = config?.url ?? ''

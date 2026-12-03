@@ -6,6 +6,7 @@ export interface StudentFilters {
   search?: string
   programId?: string
   year?: number
+  division?: string
   status?: StudentStatus
   // Row-level scoping applied by the service based on the caller's role —
   // never taken directly from client-supplied query params.
@@ -22,6 +23,7 @@ export function list(filters: StudentFilters) {
     where: {
       programId: filters.programId,
       year: filters.year,
+      division: filters.division,
       status: filters.status,
       userId: filters.userId,
       program: filters.departmentId ? { departmentId: filters.departmentId } : undefined,
@@ -67,6 +69,7 @@ export function create(data: CreateStudentInput & { userId?: string }) {
       studentId: data.studentId,
       programId: data.programId,
       year: data.year,
+      division: data.division || 'Div A',
       status: data.status,
       gpa: data.gpa,
       attendance: data.attendance ?? 85,
@@ -85,6 +88,7 @@ export function update(id: string, data: UpdateStudentInput) {
       studentId: data.studentId,
       programId: data.programId,
       year: data.year,
+      division: data.division || 'Div A',
       status: data.status,
       gpa: data.gpa,
       attendance: data.attendance,
@@ -109,6 +113,7 @@ export interface ImportRow {
   studentId: string
   programId: string
   year: number
+  division?: string
   status: StudentStatus
   gpa: number
   attendance?: number

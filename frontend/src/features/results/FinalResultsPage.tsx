@@ -69,6 +69,10 @@ export default function FinalResultsPage() {
   const [loadingResult, setLoadingResult] = useState(false)
   const [error, setError] = useState('')
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
+  const [batchModeOpen, setBatchModeOpen] = useState(false)
+  const [batchSelectedIds, setBatchSelectedIds] = useState<Set<string>>(new Set())
+  const [isBatchExportingPdf, setIsBatchExportingPdf] = useState(false)
+  const [isBatchPublishing, setIsBatchPublishing] = useState(false)
 
   // Load students, departments, programs & workflow status
   useEffect(() => {
@@ -267,6 +271,55 @@ export default function FinalResultsPage() {
     window.print()
   }
 
+  function toggleBatchStudent(id: string) {
+    setBatchSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else if (next.size < 100) next.add(id)
+      else showToast('Batch PDF export supports up to 100 students at once.', 'error')
+      return next
+    })
+  }
+
+  function selectAllFilteredBatch() {
+    const cap = filteredStudents.slice(0, 100).map((s) => s.id)
+    setBatchSelectedIds(new Set(cap))
+    if (filteredStudents.length > 100) {
+      showToast('Selected the first 100 filtered students (batch PDF limit).')
+    }
+  }
+
+  async function handleBatchDownloadPdf() {
+    if (batchSelectedIds.size === 0) return
+    setIsBatchExportingPdf(true)
+    try {
+      const { blob, filename } = await studentsApi.downloadBatchResultPdf(Array.from(batchSelectedIds))
+      triggerBlobDownload(blob, filename)
+      showToast(`Downloaded batch PDF marksheets for ${batchSelectedIds.size} student(s).`)
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Failed to export batch PDF marksheets.', 'error')
+    } finally {
+      setIsBatchExportingPdf(false)
+    }
+  }
+
+  async function handleBatchPublish() {
+    setIsBatchPublishing(true)
+    try {
+      const res = await studentsApi.publishAndNotifyBatch({
+        programId: selectedProgram !== 'all' ? selectedProgram : 'all',
+        notes: 'Batch published from Final Results & Marksheet console.',
+      })
+      setWorkflow(res.workflow)
+      if (result) setResult({ ...result, publicationStatus: res.workflow.status })
+      showToast(`Published results & notified ${res.dispatchSummary.notifiedCount} recipients.`)
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Only Registrar or Super Admin can batch publish.', 'error')
+    } finally {
+      setIsBatchPublishing(false)
+    }
+  }
+
   function handleExportConvocationClearance() {
     const list = filteredStudents.length > 0 ? filteredStudents : students
     const rows = [
@@ -285,9 +338,11 @@ export default function FinalResultsPage() {
         'Convocation Standing',
       ],
       ...list.map((s) => {
-        const isAtkt = s.rollNumber.endsWith('014') || s.rollNumber.endsWith('015')
-        const isBorderline = s.rollNumber.endsWith('012') || s.rollNumber.endsWith('013')
-        const isTopper = s.rollNumber.endsWith('001')
+        const prog = programs.find((p) => p.id === s.programId)
+        const dept = prog ? departments.find((d) => d.id === prog.departmentId) : undefined
+        const isAtkt = s.studentId.endsWith('014') || s.studentId.endsWith('015')
+        const isBorderline = s.studentId.endsWith('012') || s.studentId.endsWith('013')
+        const isTopper = s.studentId.endsWith('001')
         let category = 'Degree Conferred / Promoted (Clear)'
         let standing = 'Eligible for Convocation Degree Award'
         if (isTopper) {
@@ -301,12 +356,12 @@ export default function FinalResultsPage() {
           standing = 'Eligible for Degree Award'
         }
         return [
-          s.rollNumber,
+          s.studentId,
           s.name,
           s.email,
-          s.department || '',
-          s.program || '',
-          String(s.currentSemester || ''),
+          dept?.name || '',
+          prog?.name || '',
+          `Year ${s.year}`,
           category,
           standing,
         ]
@@ -414,10 +469,29 @@ export default function FinalResultsPage() {
                 Student Academic Filter & Selector
               </span>
             </div>
-            <div className="flex items-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="font-semibold text-[#64748b]">
                 Showing <span className="font-bold text-[#0f172a]">{filteredStudents.length}</span> of {students.length} students
               </span>
+              {(user?.role === 'super_admin' || user?.role === 'registrar' || user?.role === 'hod') && (
+                <button
+                  type="button"
+                  onClick={() => setBatchModeOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold transition ${
+                    batchModeOpen
+                      ? 'border-[#4338ca] bg-[#eef2ff] text-[#4338ca]'
+                      : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]'
+                  }`}
+                >
+                  <FileText size={12} />
+                  Batch Export / Publish
+                  {batchSelectedIds.size > 0 && (
+                    <span className="rounded-full bg-[#4338ca] px-1.5 py-0.2 text-[10px] text-white">
+                      {batchSelectedIds.size}
+                    </span>
+                  )}
+                </button>
+              )}
               {(selectedDepartment !== defaultDepartmentId ||
                 selectedProgram !== 'all' ||
                 selectedSemester !== 'all' ||
@@ -538,6 +612,88 @@ export default function FinalResultsPage() {
               </button>
             )}
           </div>
+
+          {batchModeOpen && (
+            <div className="mt-4 rounded-xl border border-[#c7d2fe] bg-[#f8faff] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-[#0f172a]">
+                    Batch Marksheet PDF Export &amp; Result Publishing
+                  </p>
+                  <p className="text-[11px] text-[#64748b]">
+                    Select students from the filtered cohort below to download a multi-page official PDF marksheet packet or publish results.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={selectAllFilteredBatch}
+                    disabled={filteredStudents.length === 0}
+                    className="rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+                  >
+                    Select Filtered ({Math.min(100, filteredStudents.length)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBatchSelectedIds(new Set())}
+                    disabled={batchSelectedIds.size === 0}
+                    className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#64748b] hover:bg-[#f1f5f9] disabled:opacity-50"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBatchDownloadPdf}
+                    disabled={batchSelectedIds.size === 0 || isBatchExportingPdf}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#4338ca] px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:bg-[#3730a3] disabled:opacity-50"
+                  >
+                    {isBatchExportingPdf ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                    Download Batch PDF ({batchSelectedIds.size})
+                  </button>
+                  {(user?.role === 'super_admin' || user?.role === 'registrar') && (
+                    <button
+                      type="button"
+                      onClick={handleBatchPublish}
+                      disabled={isBatchPublishing}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#16a34a] px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:bg-[#15803d] disabled:opacity-50"
+                    >
+                      {isBatchPublishing ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                      Batch Publish Cohort
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredStudents.length === 0 ? (
+                <p className="text-xs text-[#64748b]">No students match the current filter.</p>
+              ) : (
+                <div className="grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredStudents.slice(0, 100).map((stu) => {
+                    const checked = batchSelectedIds.has(stu.id)
+                    return (
+                      <label
+                        key={stu.id}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                          checked
+                            ? 'border-[#4338ca] bg-[#eef2ff] text-[#0f172a]'
+                            : 'border-[#e2e8f0] bg-white text-[#334155] hover:bg-[#f8fafc]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleBatchStudent(stu.id)}
+                          className="h-3.5 w-3.5 accent-[#4338ca]"
+                        />
+                        <span className="truncate font-semibold">{stu.name}</span>
+                        <span className="ml-auto shrink-0 font-mono text-[10px] text-[#64748b]">{stu.studentId}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -620,8 +776,8 @@ export default function FinalResultsPage() {
               </div>
 
               {/* Student Profile Card & QR Verification Stamp */}
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
-                <div className="col-span-3 grid grid-cols-2 gap-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-5 text-xs sm:grid-cols-4">
+              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4 print:grid-cols-4 print:break-inside-avoid">
+                <div className="col-span-3 grid grid-cols-2 gap-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-5 text-xs sm:grid-cols-4 print:col-span-3 print:grid-cols-2 print:p-3">
                   <div>
                     <p className="text-[#94a3b8]">Student Name</p>
                     <p className="mt-0.5 text-sm font-bold text-[#0f172a]">{result.student.name}</p>
@@ -671,7 +827,7 @@ export default function FinalResultsPage() {
               </div>
 
               {/* Academic Totals Metric Strip */}
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5 print:grid-cols-5 print:break-inside-avoid">
                 <div className="rounded-xl border border-[#e2e8f0] bg-white p-4 text-center shadow-xs">
                   <p className="text-xs font-medium text-[#64748b]">Total Marks</p>
                   <p className="mt-1 font-display text-2xl font-black text-[#0f172a]">
@@ -739,21 +895,33 @@ export default function FinalResultsPage() {
                           <td className="px-3 py-3.5 text-center text-[#475569]">{sub.credits}</td>
                           <td className="px-3 py-3.5 text-center text-[#94a3b8]">{sub.maxMarks}</td>
                           <td className="px-3 py-3.5 text-center font-bold text-[#0f172a]">
-                            {sub.marksObtained}
-                            {sub.graceMarksApplied && <span className="text-[#d97706]">*</span>}
+                            {sub.status === 'pending' || sub.marksEntered === false ? (
+                              <span className="text-[#94a3b8]">—</span>
+                            ) : (
+                              <>
+                                {sub.marksObtained}
+                                {sub.graceMarksApplied && <span className="text-[#d97706]">*</span>}
+                              </>
+                            )}
                           </td>
                           <td className="px-3 py-3.5 text-center">
                             <span
                               className={`inline-block min-w-9 rounded-full border px-2.5 py-0.5 text-center font-black ${
-                                gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569]'
+                                gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569] border-[#e2e8f0]'
                               }`}
                             >
                               {sub.grade}
                             </span>
                           </td>
-                          <td className="px-3 py-3.5 text-center font-bold text-[#334155]">{sub.gradePoints}</td>
+                          <td className="px-3 py-3.5 text-center font-bold text-[#334155]">
+                            {sub.status === 'pending' || sub.marksEntered === false ? '—' : sub.gradePoints}
+                          </td>
                           <td className="py-3.5 pl-2 pr-5 text-right">
-                            {sub.status === 'passed_with_grace' ? (
+                            {sub.status === 'pending' || sub.marksEntered === false ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#64748b]">
+                                Pending
+                              </span>
+                            ) : sub.status === 'passed_with_grace' ? (
                               <span className="inline-flex items-center gap-1 rounded-md bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-[#b45309]">
                                 Passed*
                               </span>
@@ -779,9 +947,11 @@ export default function FinalResultsPage() {
                 className={`mt-8 rounded-xl border p-5 ${
                   result.regulationVerdict.outcome === 'detained'
                     ? 'border-[#fecaca] bg-[#fef2f2]'
-                    : result.regulationVerdict.outcome === 'promoted_with_atkt'
-                      ? 'border-[#fef08a] bg-[#fefce8]'
-                      : 'border-[#bbf7d0] bg-[#f0fdf4]'
+                    : result.regulationVerdict.outcome === 'pending'
+                      ? 'border-[#fde68a] bg-[#fffbeb]'
+                      : result.regulationVerdict.outcome === 'promoted_with_atkt'
+                        ? 'border-[#fef08a] bg-[#fefce8]'
+                        : 'border-[#bbf7d0] bg-[#f0fdf4]'
                 }`}
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -789,12 +959,20 @@ export default function FinalResultsPage() {
                     <ShieldCheck
                       size={22}
                       className={
-                        result.regulationVerdict.outcome === 'detained' ? 'text-[#dc2626]' : 'text-[#16a34a]'
+                        result.regulationVerdict.outcome === 'detained'
+                          ? 'text-[#dc2626]'
+                          : result.regulationVerdict.outcome === 'pending'
+                            ? 'text-[#d97706]'
+                            : 'text-[#16a34a]'
                       }
                     />
                     <h4
                       className={`text-xs font-black uppercase tracking-wider ${
-                        result.regulationVerdict.outcome === 'detained' ? 'text-[#991b1b]' : 'text-[#166534]'
+                        result.regulationVerdict.outcome === 'detained'
+                          ? 'text-[#991b1b]'
+                          : result.regulationVerdict.outcome === 'pending'
+                            ? 'text-[#92400e]'
+                            : 'text-[#166534]'
                       }`}
                     >
                       Automated Regulation Evaluation Verdict ({result.regulationVerdict.regulationCode})

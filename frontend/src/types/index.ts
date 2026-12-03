@@ -57,6 +57,7 @@ export interface Student {
   studentId: string
   programId: string
   year: number
+  division?: string
   status: StudentStatus
   gpa: number
   attendance?: number

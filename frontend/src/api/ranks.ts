@@ -49,19 +49,40 @@ export interface RankListResponse {
   students: RankedStudent[]
   programs: { id: string; name: string; code: string }[]
   years: number[]
+  computedAt?: string
+  cached?: boolean
 }
 
-export async function getUniversityRanks(params?: {
+export async function getUniversityRanks(
+  params?: {
+    programId?: string
+    departmentId?: string
+    year?: number
+    search?: string
+    filterType?: 'all' | 'deans_list' | 'probation'
+  },
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<RankListResponse> {
+  const res = await apiClient.get<{ success: true; data: RankListResponse }>('/results/ranks', {
+    params,
+    signal: options?.signal,
+    timeout: options?.timeoutMs ?? 12000,
+  })
+  return res.data.data
+}
+
+export async function recalculateUniversityRanks(params?: {
   programId?: string
   departmentId?: string
   year?: number
-  search?: string
   filterType?: 'all' | 'deans_list' | 'probation'
-}): Promise<RankListResponse> {
-  const res = await apiClient.get<{ success: true; data: RankListResponse }>('/results/ranks', {
-    params,
-  })
-  return res.data.data
+}): Promise<{ data: RankListResponse & { durationMs?: number }; message: string }> {
+  const res = await apiClient.post<{
+    success: true
+    message: string
+    data: RankListResponse & { durationMs?: number }
+  }>('/results/ranks/recalculate', params ?? {}, { timeout: 15000 })
+  return { data: res.data.data, message: res.data.message }
 }
 
 export async function exportRanksCsv(params?: {

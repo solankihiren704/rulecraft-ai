@@ -212,21 +212,33 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
                       <td className="px-2 py-3 text-center text-[#475569]">{sub.credits}</td>
                       <td className="px-2 py-3 text-center text-[#94a3b8]">{sub.maxMarks}</td>
                       <td className="px-2 py-3 text-center font-bold text-[#0f172a]">
-                        {sub.marksObtained}
-                        {sub.graceMarksApplied && <span className="text-[#d97706]">*</span>}
+                        {sub.status === 'pending' || sub.marksEntered === false ? (
+                          <span className="text-[#94a3b8]">—</span>
+                        ) : (
+                          <>
+                            {sub.marksObtained}
+                            {sub.graceMarksApplied && <span className="text-[#d97706]">*</span>}
+                          </>
+                        )}
                       </td>
                       <td className="px-2 py-3 text-center">
                         <span
                           className={`inline-block min-w-8 rounded-full border px-2 py-0.5 text-center font-black ${
-                            gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569]'
+                            gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569] border-[#e2e8f0]'
                           }`}
                         >
                           {sub.grade}
                         </span>
                       </td>
-                      <td className="px-2 py-3 text-center font-bold text-[#334155]">{sub.gradePoints}</td>
+                      <td className="px-2 py-3 text-center font-bold text-[#334155]">
+                        {sub.status === 'pending' || sub.marksEntered === false ? '—' : sub.gradePoints}
+                      </td>
                       <td className="py-3 pl-2 pr-4 text-right">
-                        {sub.status === 'passed_with_grace' ? (
+                        {sub.status === 'pending' || sub.marksEntered === false ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#64748b]">
+                            Pending
+                          </span>
+                        ) : sub.status === 'passed_with_grace' ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-[#b45309]">
                             Passed*
                           </span>
@@ -252,9 +264,11 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
             className={`rounded-xl border p-4 ${
               data.regulationVerdict.outcome === 'detained'
                 ? 'border-[#fecaca] bg-[#fef2f2]'
-                : data.regulationVerdict.outcome === 'promoted_with_atkt'
-                  ? 'border-[#fef08a] bg-[#fefce8]'
-                  : 'border-[#bbf7d0] bg-[#f0fdf4]'
+                : data.regulationVerdict.outcome === 'pending'
+                  ? 'border-[#fde68a] bg-[#fffbeb]'
+                  : data.regulationVerdict.outcome === 'promoted_with_atkt'
+                    ? 'border-[#fef08a] bg-[#fefce8]'
+                    : 'border-[#bbf7d0] bg-[#f0fdf4]'
             }`}
           >
             <div className="flex items-start gap-3">
@@ -262,7 +276,9 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
                 className={`mt-0.5 rounded-lg p-2 ${
                   data.regulationVerdict.outcome === 'detained'
                     ? 'bg-[#fee2e2] text-[#dc2626]'
-                    : 'bg-[#dcfce7] text-[#16a34a]'
+                    : data.regulationVerdict.outcome === 'pending'
+                      ? 'bg-[#fef3c7] text-[#d97706]'
+                      : 'bg-[#dcfce7] text-[#16a34a]'
                 }`}
               >
                 <ShieldCheck size={20} />
@@ -276,9 +292,11 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
                     className={`rounded-full px-2.5 py-0.5 text-xs font-black uppercase tracking-wide ${
                       data.regulationVerdict.outcome === 'detained'
                         ? 'bg-[#dc2626] text-white'
-                        : data.regulationVerdict.outcome === 'promoted_with_atkt'
+                        : data.regulationVerdict.outcome === 'pending'
                           ? 'bg-[#d97706] text-white'
-                          : 'bg-[#16a34a] text-white'
+                          : data.regulationVerdict.outcome === 'promoted_with_atkt'
+                            ? 'bg-[#d97706] text-white'
+                            : 'bg-[#16a34a] text-white'
                     }`}
                   >
                     {data.regulationVerdict.outcome.replace(/_/g, ' ')}
@@ -288,7 +306,7 @@ export default function FinalResultModal({ studentId, studentName, open, onClose
                   className={`mt-1 text-sm font-black ${
                     data.regulationVerdict.outcome === 'detained'
                       ? 'text-[#991b1b]'
-                      : data.regulationVerdict.outcome === 'promoted_with_atkt'
+                      : data.regulationVerdict.outcome === 'pending' || data.regulationVerdict.outcome === 'promoted_with_atkt'
                         ? 'text-[#854d0e]'
                         : 'text-[#14532d]'
                   }`}

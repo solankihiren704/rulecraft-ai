@@ -295,28 +295,40 @@ export default function PublicVerifyPage() {
                         </td>
                         <td className="px-2 py-3 text-center text-[#475569]">{sub.credits}</td>
                         <td className="px-2 py-3 text-center text-[#94a3b8]">{sub.maxMarks}</td>
-                        <td className="px-2 py-3 text-center font-bold text-[#0f172a]">{sub.marksObtained}</td>
+                        <td className="px-2 py-3 text-center font-bold text-[#0f172a]">
+                          {sub.status === 'pending' || sub.marksEntered === false ? '—' : sub.marksObtained}
+                        </td>
                         <td className="px-2 py-3 text-center">
                           <span
                             className={`inline-block min-w-8 rounded-full border px-2 py-0.5 text-center font-black ${
-                              gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569]'
+                              gradeBadgeColors[sub.grade] ?? 'bg-[#f1f5f9] text-[#475569] border-[#e2e8f0]'
                             }`}
                           >
                             {sub.grade}
                           </span>
                         </td>
-                        <td className="px-2 py-3 text-center font-bold text-[#334155]">{sub.gradePoints}</td>
+                        <td className="px-2 py-3 text-center font-bold text-[#334155]">
+                          {sub.status === 'pending' || sub.marksEntered === false ? '—' : sub.gradePoints}
+                        </td>
                         <td className="py-3 pl-2 pr-4 text-right">
                           <span
                             className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                              sub.status === 'failed'
-                                ? 'bg-[#fee2e2] text-[#dc2626]'
-                                : sub.status === 'passed_with_grace'
-                                  ? 'bg-[#fef3c7] text-[#b45309]'
-                                  : 'bg-[#dcfce7] text-[#16a34a]'
+                              sub.status === 'pending' || sub.marksEntered === false
+                                ? 'bg-[#f1f5f9] text-[#64748b]'
+                                : sub.status === 'failed'
+                                  ? 'bg-[#fee2e2] text-[#dc2626]'
+                                  : sub.status === 'passed_with_grace'
+                                    ? 'bg-[#fef3c7] text-[#b45309]'
+                                    : 'bg-[#dcfce7] text-[#16a34a]'
                             }`}
                           >
-                            {sub.status === 'failed' ? 'Failed' : sub.status === 'passed_with_grace' ? 'Passed*' : 'Passed'}
+                            {sub.status === 'pending' || sub.marksEntered === false
+                              ? 'Pending'
+                              : sub.status === 'failed'
+                                ? 'Failed'
+                                : sub.status === 'passed_with_grace'
+                                  ? 'Passed*'
+                                  : 'Passed'}
                           </span>
                         </td>
                       </tr>
@@ -330,19 +342,31 @@ export default function PublicVerifyPage() {
                 className={`mt-6 rounded-xl border p-4 ${
                   data.regulationVerdict.outcome === 'detained'
                     ? 'border-[#fecaca] bg-[#fef2f2]'
-                    : data.regulationVerdict.outcome === 'promoted_with_atkt'
-                      ? 'border-[#fef08a] bg-[#fefce8]'
-                      : 'border-[#bbf7d0] bg-[#f0fdf4]'
+                    : data.regulationVerdict.outcome === 'pending'
+                      ? 'border-[#fde68a] bg-[#fffbeb]'
+                      : data.regulationVerdict.outcome === 'promoted_with_atkt'
+                        ? 'border-[#fef08a] bg-[#fefce8]'
+                        : 'border-[#bbf7d0] bg-[#f0fdf4]'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <ShieldCheck
                     size={20}
-                    className={data.regulationVerdict.outcome === 'detained' ? 'text-[#dc2626]' : 'text-[#16a34a]'}
+                    className={
+                      data.regulationVerdict.outcome === 'detained'
+                        ? 'text-[#dc2626]'
+                        : data.regulationVerdict.outcome === 'pending'
+                          ? 'text-[#d97706]'
+                          : 'text-[#16a34a]'
+                    }
                   />
                   <h3
                     className={`text-xs font-black uppercase tracking-wider ${
-                      data.regulationVerdict.outcome === 'detained' ? 'text-[#991b1b]' : 'text-[#166534]'
+                      data.regulationVerdict.outcome === 'detained'
+                        ? 'text-[#991b1b]'
+                        : data.regulationVerdict.outcome === 'pending'
+                          ? 'text-[#92400e]'
+                          : 'text-[#166534]'
                     }`}
                   >
                     University Regulation Decision ({data.regulationVerdict.regulationCode})

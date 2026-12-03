@@ -888,7 +888,7 @@ async function main() {
       },
     })
 
-    await prisma.user.create({
+    const facultyUser = await prisma.user.create({
       data: {
         name: `Prof. ${FIRST_NAMES[(globalProgIndex + 3) % FIRST_NAMES.length]} ${LAST_NAMES[(globalProgIndex + 3) % LAST_NAMES.length]}`,
         email: `faculty.${deptDef.code.toLowerCase()}@ljku.edu.in`,
@@ -933,6 +933,13 @@ async function main() {
             name: sub.name,
             credits: sub.credits,
             semesterId: sem.id,
+          },
+        })
+        await prisma.facultyAllocation.create({
+          data: {
+            facultyId: facultyUser.id,
+            subjectId: s.id,
+            division: 'Div A',
           },
         })
         subjects.push(s)
@@ -1032,6 +1039,7 @@ async function main() {
             studentId: studentRoll,
             programId: program.id,
             year: 2,
+            division: 'Div A',
             status: tier.status,
             gpa: tier.cgpa,
             attendance: tier.attendance,

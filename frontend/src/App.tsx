@@ -50,7 +50,9 @@ function App() {
                     {/* Open to all roles (Super Admin, Registrar, HOD, Faculty, Student) */}
                     <Route path="/" element={<DashboardPage />} />
                     <Route path="/results" element={<FinalResultsPage />} />
+                    <Route path="/final-results" element={<Navigate to="/results" replace />} />
                     <Route path="/ranks" element={<RankListPage />} />
+                    <Route path="/university-ranks" element={<Navigate to="/ranks" replace />} />
 
                     {/* Staff Roles (Faculty, HOD, Registrar, Super Admin) */}
                     <Route element={<ProtectedRoute allowedRoles={['super_admin', 'registrar', 'hod', 'faculty']} />}>

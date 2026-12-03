@@ -3,8 +3,8 @@ import { prisma } from '@/config/prisma'
 import { ApiError } from '@/middleware/errorHandler'
 import { created, noContent, ok } from '@/utils/apiResponse'
 import * as service from './students.service'
-import { parseImportRows } from './students.import'
-import type { ExportStudentsInput, ImportTemplateQuery } from './students.validators'
+import { parseImportWorkbook } from './students.import'
+import type { BatchResultPdfInput, ExportStudentsInput, ImportTemplateQuery } from './students.validators'
 
 function requireUser(req: Request) {
   if (!req.user) throw new ApiError(401, 'Authentication required')
@@ -52,17 +52,17 @@ export async function remove(req: Request, res: Response) {
 
 export async function importTemplate(req: Request, res: Response) {
   const query = req.query as unknown as ImportTemplateQuery
-  const buffer = await service.buildTemplate(query)
+  const { buffer, filename } = await service.buildTemplate(query)
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  res.setHeader('Content-Disposition', 'attachment; filename="student-import-template.xlsx"')
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   return res.send(buffer)
 }
 
 export async function importStudents(req: Request, res: Response) {
   if (!req.file) throw new ApiError(400, 'Attach a .xlsx or .csv file to import.')
-  const rows = await parseImportRows(req.file.buffer, req.file.originalname)
+  const parsed = await parseImportWorkbook(req.file.buffer, req.file.originalname)
   const autoProvision = req.body?.autoProvision !== 'false'
-  const summary = await service.importStudents(rows, { autoProvision })
+  const summary = await service.importStudents(parsed, { autoProvision })
   return ok(res, summary)
 }
 
@@ -84,6 +84,15 @@ export async function getResult(req: Request, res: Response) {
 export async function downloadResultPdf(req: Request, res: Response) {
   const user = requireUser(req)
   const { buffer, filename, contentType } = await service.buildResultPdf(req.params.id as string, user)
+  res.setHeader('Content-Type', contentType)
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+  return res.send(buffer)
+}
+
+export async function downloadBatchResultPdf(req: Request, res: Response) {
+  const user = requireUser(req)
+  const { studentIds } = req.body as BatchResultPdfInput
+  const { buffer, filename, contentType } = await service.buildBatchResultPdf(studentIds, user)
   res.setHeader('Content-Type', contentType)
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   return res.send(buffer)

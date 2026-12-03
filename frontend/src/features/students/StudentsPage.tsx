@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -25,14 +25,15 @@ const schema = z.object({
   studentId: z.string().min(3, 'Student ID is required.'),
   programId: z.string().min(1, 'Select a program.'),
   year: z.coerce.number().min(1).max(6),
+  division: z.string().min(1, 'Select a division.'),
   status: z.enum(['active', 'suspended', 'graduated']),
   gpa: z.coerce.number().min(0, 'GPA cannot be negative.').max(10, 'GPA cannot exceed 10.'),
   attendance: z.coerce.number().min(0, 'Attendance cannot be negative.').max(100, 'Attendance cannot exceed 100%.'),
 })
 
 type FormValues = z.infer<typeof schema>
-const PAGE_SIZE = 5
-const formFields: (keyof FormValues)[] = ['name', 'email', 'studentId', 'programId', 'year', 'status', 'gpa', 'attendance']
+const DEFAULT_PAGE_SIZE = 25
+const formFields: (keyof FormValues)[] = ['name', 'email', 'studentId', 'programId', 'year', 'division', 'status', 'gpa', 'attendance']
 
 function downloadCsv(students: Student[], programName: (id: string) => string, departmentName: (id: string) => string) {
   const header = ['Name', 'Email', 'Student ID', 'Department', 'Program', 'Year', 'Status', 'GPA', 'Attendance %', 'Enrolled']
@@ -75,10 +76,13 @@ export default function StudentsPage() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [filterYear, setFilterYear] = useState('all')
+  const [filterDivision, setFilterDivision] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
   const [filterDepartment, setFilterDepartment] = useState('all')
   const [filterProgram, setFilterProgram] = useState('all')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const deferredSearch = useDeferredValue(searchQuery)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingStudent, setEditingStudent] = useState<Student | null>(null)
   const [viewingStudent, setViewingStudent] = useState<Student | null>(null)
@@ -94,6 +98,7 @@ export default function StudentsPage() {
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [importDepartment, setImportDepartment] = useState('all')
   const [importProgram, setImportProgram] = useState('all')
+  const [importYear, setImportYear] = useState('all')
   const [importFile, setImportFile] = useState<File | null>(null)
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
@@ -133,17 +138,20 @@ export default function StudentsPage() {
     loadData()
   }, [])
 
+  const programById = useMemo(() => new Map(programs.map((p) => [p.id, p])), [programs])
+  const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
+
   function programName(programId: string) {
-    return programs.find((p) => p.id === programId)?.name ?? 'Unknown program'
+    return programById.get(programId)?.name ?? 'Unknown program'
   }
 
   function departmentIdForProgram(programId: string) {
-    return programs.find((p) => p.id === programId)?.departmentId
+    return programById.get(programId)?.departmentId
   }
 
   function departmentName(programId: string) {
     const deptId = departmentIdForProgram(programId)
-    return departments.find((d) => d.id === deptId)?.name ?? 'Unknown department'
+    return (deptId ? departmentById.get(deptId)?.name : undefined) ?? 'Unknown department'
   }
 
   const myDeptId = useMemo(() => {
@@ -170,24 +178,27 @@ export default function StudentsPage() {
   )
 
   const filtered = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase()
+    const targetYear = filterYear === 'all' ? null : Number(filterYear)
     return students.filter((student) => {
-      const q = searchQuery.trim().toLowerCase()
-      const matchesSearch =
-        !q ||
-        student.name.toLowerCase().includes(q) ||
-        student.email.toLowerCase().includes(q) ||
-        student.studentId.toLowerCase().includes(q)
-      const matchesYear = filterYear === 'all' || student.year === Number(filterYear)
-      const matchesStatus = filterStatus === 'all' || student.status === filterStatus
-      const matchesDepartment = filterDepartment === 'all' || departmentIdForProgram(student.programId) === filterDepartment
-      const matchesProgram = filterProgram === 'all' || student.programId === filterProgram
-      return matchesSearch && matchesYear && matchesStatus && matchesDepartment && matchesProgram
+      if (q) {
+        const matchesSearch =
+          student.name.toLowerCase().includes(q) ||
+          student.email.toLowerCase().includes(q) ||
+          student.studentId.toLowerCase().includes(q)
+        if (!matchesSearch) return false
+      }
+      if (targetYear !== null && student.year !== targetYear) return false
+      if (filterDivision !== 'all' && (student.division || 'Div A') !== filterDivision) return false
+      if (filterStatus !== 'all' && student.status !== filterStatus) return false
+      if (filterDepartment !== 'all' && programById.get(student.programId)?.departmentId !== filterDepartment) return false
+      if (filterProgram !== 'all' && student.programId !== filterProgram) return false
+      return true
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [students, programs, searchQuery, filterYear, filterStatus, filterDepartment, filterProgram])
+  }, [students, programById, deferredSearch, filterYear, filterDivision, filterStatus, filterDepartment, filterProgram])
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize)
 
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
@@ -248,6 +259,7 @@ export default function StudentsPage() {
   function resetFilters() {
     setSearchQuery('')
     setFilterYear('all')
+    setFilterDivision('all')
     setFilterStatus('all')
     setFilterDepartment('all')
     setFilterProgram('all')
@@ -257,7 +269,7 @@ export default function StudentsPage() {
   function openCreate() {
     setEditingStudent(null)
     const initialProgram = addProgramOptions[0]?.id ?? ''
-    reset({ name: '', email: '', studentId: '', programId: initialProgram, year: 1, status: 'active', gpa: 0, attendance: 85 })
+    reset({ name: '', email: '', studentId: '', programId: initialProgram, year: 1, division: 'Div A', status: 'active', gpa: 0, attendance: 85 })
     setModalOpen(true)
   }
 
@@ -269,6 +281,7 @@ export default function StudentsPage() {
       studentId: student.studentId,
       programId: student.programId,
       year: student.year,
+      division: student.division || 'Div A',
       status: student.status,
       gpa: student.gpa,
       attendance: student.attendance ?? 85,
@@ -336,6 +349,7 @@ export default function StudentsPage() {
   function openImport() {
     setImportDepartment(isHod && myDeptId ? myDeptId : 'all')
     setImportProgram('all')
+    setImportYear('all')
     setImportFile(null)
     setImportResult(null)
     setImportModalOpen(true)
@@ -353,8 +367,10 @@ export default function StudentsPage() {
       const { blob, filename } = await studentsApi.importTemplate({
         departmentId: importDepartment === 'all' ? undefined : importDepartment,
         programId: importProgram === 'all' ? undefined : importProgram,
+        year: importYear === 'all' ? undefined : Number(importYear),
       })
       triggerBlobDownload(blob, filename)
+      showToast('Template downloaded with department, program & subject layout.')
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to download the template.', 'error')
     } finally {
@@ -378,7 +394,8 @@ export default function StudentsPage() {
           `Smart Ingestion: Created ${result.autoProvisioned.departments.length} department(s) and ${result.autoProvisioned.programs.length} program(s) in Academic Structure!`,
         )
       } else if (result.failedCount === 0) {
-        showToast(`Imported ${result.createdCount} student${result.createdCount === 1 ? '' : 's'}.`)
+        const marksMsg = result.marksImportedCount ? ` and ${result.marksImportedCount} subject mark entries` : ''
+        showToast(`Imported ${result.createdCount} student${result.createdCount === 1 ? '' : 's'}${marksMsg}.`)
       }
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to import the file.', 'error')
@@ -520,6 +537,20 @@ export default function StudentsPage() {
           <option value="2">Year 2</option>
           <option value="3">Year 3</option>
           <option value="4">Year 4</option>
+          <option value="5">Year 5</option>
+        </select>
+        <select
+          value={filterDivision}
+          onChange={(e) => {
+            setFilterDivision(e.target.value)
+            setPage(1)
+          }}
+          className="rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none"
+        >
+          <option value="all">All Divisions</option>
+          <option value="Div A">Div A</option>
+          <option value="Div B">Div B</option>
+          <option value="Div C">Div C</option>
         </select>
         <select
           value={filterStatus}
@@ -622,9 +653,9 @@ export default function StudentsPage() {
         />
       ) : (
         <>
-          <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#ffffff] w-full">
-            <div className="w-full overflow-x-hidden">
-              <table className="w-full table-fixed text-sm">
+          <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#ffffff] w-full shadow-2xs">
+            <div className="max-h-[560px] w-full overflow-y-auto overflow-x-auto">
+              <table className="w-full min-w-[920px] table-fixed text-sm">
                 <colgroup>
                   <col className="w-10" />
                   <col className="w-[20%]" />
@@ -637,8 +668,8 @@ export default function StudentsPage() {
                   <col className="w-[7%]" />
                   <col className="w-[7%] min-w-[100px]" />
                 </colgroup>
-                <thead>
-                  <tr className="border-b border-[#e2e8f0] bg-[#f1f5f9]">
+                <thead className="sticky top-0 z-10 bg-[#f1f5f9] shadow-[inset_0_-1px_0_#e2e8f0]">
+                  <tr>
                     <th className="w-10 px-3 py-3 select-none text-center">
                       <input
                         type="checkbox"
@@ -707,7 +738,12 @@ export default function StudentsPage() {
                       <td className="px-3 py-3 text-xs text-[#475569] truncate" title={programName(student.programId)}>
                         {programName(student.programId)}
                       </td>
-                      <td className="px-2 py-3 text-center text-xs text-[#475569]">{student.year}</td>
+                      <td className="px-2 py-3 text-center text-xs text-[#475569]">
+                        <span>Y{student.year}</span>
+                        <span className="ml-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                          {student.division || 'Div A'}
+                        </span>
+                      </td>
                       <td className="px-3 py-3">
                         <StatusBadge status={student.status} />
                       </td>
@@ -772,13 +808,29 @@ export default function StudentsPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex items-center justify-between text-xs text-[#94a3b8]">
-            <span>
-              Showing {paged.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}
-              {'–'}
-              {(page - 1) * PAGE_SIZE + paged.length} of {filtered.length} students
-            </span>
-            <div className="flex gap-2">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748b]">
+            <div className="flex items-center gap-3">
+              <span>
+                Showing {paged.length === 0 ? 0 : (page - 1) * pageSize + 1}
+                {'–'}
+                {(page - 1) * pageSize + paged.length} of {filtered.length} students
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value))
+                  setPage(1)
+                }}
+                aria-label="Rows per page"
+                className="rounded border border-[#e2e8f0] bg-white px-2 py-1 text-xs text-[#475569] outline-none"
+              >
+                <option value={10}>10 / page</option>
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
@@ -828,7 +880,7 @@ export default function StudentsPage() {
               </select>
             </FormField>
           </div>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
             <FormField label="Year" htmlFor="year" error={errors.year?.message} required>
               <select id="year" className={inputClassName} {...register('year')}>
                 {[1, 2, 3, 4, 5, 6].map((y) => (
@@ -836,6 +888,13 @@ export default function StudentsPage() {
                     {y}
                   </option>
                 ))}
+              </select>
+            </FormField>
+            <FormField label="Division" htmlFor="division" error={errors.division?.message}>
+              <select id="division" className={inputClassName} {...register('division')}>
+                <option value="Div A">Div A</option>
+                <option value="Div B">Div B</option>
+                <option value="Div C">Div C</option>
               </select>
             </FormField>
             <FormField label="Status" htmlFor="status" error={errors.status?.message} required>
@@ -978,6 +1037,18 @@ export default function StudentsPage() {
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-[#64748b]">Skipped</p>
                 </div>
               </div>
+              {typeof importResult.marksImportedCount === 'number' && importResult.marksImportedCount > 0 && (
+                <>
+                  <div className="h-8 w-px bg-[#e2e8f0]" />
+                  <div className="flex items-center gap-2">
+                    <Award size={18} className="text-[#4f46e5]" />
+                    <div>
+                      <p className="font-display text-lg font-bold text-[#0f172a]">{importResult.marksImportedCount}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#64748b]">Subject Marks</p>
+                    </div>
+                  </div>
+                </>
+              )}
               <p className="ml-auto text-xs text-[#94a3b8]">{importResult.totalRows} row{importResult.totalRows === 1 ? '' : 's'} read</p>
             </div>
 
@@ -1064,13 +1135,17 @@ export default function StudentsPage() {
           </div>
         ) : (
           <div>
-            <div className="mb-5 border border-[#e2e8f0] p-4">
-              <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[#475569]">Step 1 — Get the template</p>
+            <div className="mb-5 rounded-xl border border-[#e2e8f0] bg-[#ffffff] p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#475569]">Step 1 — Get the department & program template</p>
+                <span className="rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-[10px] font-bold text-[#4338ca]">
+                  4-Sheet LJ Layout
+                </span>
+              </div>
               <p className="mb-3 text-xs text-[#64748b]">
-                Optionally narrow it to one department or program — the file will list only matching program codes as a
-                reference, so there's less guessing when you fill it in.
+                Select a Department, Program, and Year to generate a structured <span className="font-semibold text-[#0f172a]">.xlsx</span> template pre-configured with its real subjects, marks columns (0–100), and detailed Internal/Mid/End marks sheet.
               </p>
-              <div className="mb-3 grid grid-cols-2 gap-3">
+              <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <select
                   value={importDepartment}
                   disabled={isHod}
@@ -1091,15 +1166,42 @@ export default function StudentsPage() {
                   <option value="all">All programs</option>
                   {importProgramOptions.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {p.code} — {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select value={importYear} onChange={(e) => setImportYear(e.target.value)} className={inputClassName}>
+                  <option value="all">All years</option>
+                  {Array.from(
+                    { length: programs.find((p) => p.id === importProgram)?.years ?? 5 },
+                    (_, i) => i + 1,
+                  ).map((yr) => (
+                    <option key={yr} value={String(yr)}>
+                      Year {yr} (Sem {yr * 2 - 1}–{yr * 2})
                     </option>
                   ))}
                 </select>
               </div>
+              <div className="mb-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[11px] text-[#475569]">
+                {importProgram !== 'all' ? (
+                  <span>
+                    Includes <strong className="text-[#0f172a]">Students &amp; Marks</strong> (with subject mark columns for{' '}
+                    <strong className="text-[#4338ca]">{programs.find((p) => p.id === importProgram)?.code}</strong>),{' '}
+                    <strong className="text-[#0f172a]">Subject Marks (Detailed)</strong>, and{' '}
+                    <strong className="text-[#0f172a]">Catalog Reference</strong>.
+                  </span>
+                ) : (
+                  <span>
+                    Includes <strong className="text-[#0f172a]">Students &amp; Marks</strong>,{' '}
+                    <strong className="text-[#0f172a]">Subject Marks (Detailed)</strong>, and full{' '}
+                    <strong className="text-[#0f172a]">Catalog Reference</strong>. Select a specific Program to embed its subject columns directly on Sheet 1.
+                  </span>
+                )}
+              </div>
               <button
                 onClick={downloadTemplate}
                 disabled={isDownloadingTemplate}
-                className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9] disabled:opacity-60"
+                className="flex items-center gap-2 rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-3.5 py-2 text-xs font-bold text-[#3730a3] transition hover:bg-[#e0e7ff] disabled:opacity-60"
               >
                 {isDownloadingTemplate ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
                 {isDownloadingTemplate ? 'Preparing template...' : 'Download .xlsx template'}

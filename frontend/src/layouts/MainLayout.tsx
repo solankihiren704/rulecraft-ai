@@ -84,8 +84,6 @@ const navigationGroups: NavigationGroup[] = [
   },
 ]
 
-const baseNavigation: NavigationItem[] = navigationGroups.flatMap((group) => group.items)
-
 export default function MainLayout() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -274,7 +272,7 @@ export default function MainLayout() {
 
       <div className="flex min-h-screen w-full">
         {/* Desktop Sidebar (Permanently Fixed to Viewport) */}
-        <aside className="hidden w-[252px] shrink-0 flex-col bg-[#0a0d14] text-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:h-screen lg:overflow-hidden border-r border-white/[0.08]">
+        <aside className="hidden w-[252px] shrink-0 flex-col bg-[#0a0d14] text-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:h-screen lg:overflow-hidden border-r border-white/[0.08] print:hidden">
           <div className="flex shrink-0 items-center gap-3 px-6 pb-6 pt-6 border-b border-white/[0.08] mb-2">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm overflow-hidden ring-1 ring-white/20">
               <img src="/lj-logo.png" alt="LJ University" className="h-full w-full object-cover object-left" />
@@ -340,9 +338,9 @@ export default function MainLayout() {
         </aside>
 
         {/* Main Content */}
-        <section className="min-w-0 flex-1 w-full max-w-full lg:pl-[252px]">
+        <section className="min-w-0 flex-1 w-full max-w-full lg:pl-[252px] print:pl-0">
           {/* Header (Sticky at top of screen) */}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-6 backdrop-blur-md shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-6 backdrop-blur-md shadow-[0_1px_2px_rgba(0,0,0,0.02)] print:hidden">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setMobileNavigationOpen(true)}

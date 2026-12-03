@@ -1,5 +1,15 @@
 import { prisma } from '@/config/prisma'
 import { computeStudentResult, type StudentResultData } from '@/modules/students/students.result'
+import { getMarksIndexByStudent } from '@/modules/results/gradebook.store'
+import { getWorkflowStatus } from '@/modules/results/results.workflow'
+import { computeRuleSetFingerprint } from '@/utils/crypto'
+import {
+  getCachedRanksCohort,
+  getInFlightRanksBuild,
+  invalidateRankingsCache,
+  setCachedRanksCohort,
+  setInFlightRanksBuild,
+} from './results.ranks.cache'
 
 export interface RankedStudent {
   rank: number
@@ -50,31 +60,38 @@ export interface RankListResponse {
   students: RankedStudent[]
   programs: { id: string; name: string; code: string }[]
   years: number[]
+  computedAt: string
+  cached: boolean
 }
 
-export async function getUniversityRanks(filters: {
-  programId?: string
-  departmentId?: string
-  year?: number
-  search?: string
-  filterType?: 'all' | 'deans_list' | 'probation'
-}): Promise<RankListResponse> {
-  const { programId, departmentId, year, search, filterType = 'all' } = filters
+interface ComputedStudentItem {
+  student: {
+    id: string
+    studentId: string
+    name: string
+    email: string
+    year: number
+    status: string
+    programId: string
+    program: {
+      id: string
+      name: string
+      code: string
+      departmentId: string
+      department: { id: string; name: string; code: string }
+    }
+  }
+  result: StudentResultData
+}
 
-  // Fetch all matching students with program, department, semesters, regulations
+interface CohortCachePayload {
+  computedAt: string
+  items: ComputedStudentItem[]
+  programs: { id: string; name: string; code: string }[]
+}
+
+async function buildCohortSnapshot(): Promise<CohortCachePayload> {
   const students = await prisma.student.findMany({
-    where: {
-      programId: programId || undefined,
-      year: year || undefined,
-      program: departmentId ? { departmentId } : undefined,
-      OR: search
-        ? [
-            { name: { contains: search, mode: 'insensitive' } },
-            { studentId: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-          ]
-        : undefined,
-    },
     include: {
       program: {
         include: {
@@ -92,12 +109,115 @@ export async function getUniversityRanks(filters: {
     },
   })
 
-  // Compute live academic performance for each student
-  const computedList: { student: (typeof students)[0]; result: StudentResultData }[] = []
+  const marksIndex = getMarksIndexByStudent()
+  const defaultWorkflowStatus = getWorkflowStatus('all').status
+  const fingerprintByRegId = new Map<string, string>()
+
+  const computedList: ComputedStudentItem[] = []
   for (const s of students) {
-    const res = await computeStudentResult(s)
+    const activeReg = s.program.regulations[0]
+    let cachedFingerprint = ''
+    if (activeReg) {
+      let fp = fingerprintByRegId.get(activeReg.id)
+      if (!fp) {
+        fp = computeRuleSetFingerprint(activeReg.rules)
+        fingerprintByRegId.set(activeReg.id, fp)
+      }
+      cachedFingerprint = fp
+    }
+    const preloadedMarks = marksIndex.get(s.id) ?? marksIndex.get(s.studentId) ?? {}
+    const res = await computeStudentResult(s, {
+      skipQrAndWorkflow: true,
+      preloadedMarks,
+      cachedFingerprint,
+      defaultWorkflowStatus,
+    })
     computedList.push({ student: s, result: res })
   }
+
+  const allPrograms = await prisma.program.findMany({
+    select: { id: true, name: true, code: true },
+    orderBy: { name: 'asc' },
+  })
+
+  return {
+    computedAt: new Date().toISOString(),
+    items: computedList,
+    programs: allPrograms,
+  }
+}
+
+async function getOrBuildCohort(): Promise<{ payload: CohortCachePayload; cached: boolean }> {
+  const existing = getCachedRanksCohort<CohortCachePayload['items'][number]>() as unknown as CohortCachePayload | null
+  if (existing && Array.isArray(existing.items)) {
+    return { payload: existing, cached: true }
+  }
+
+  let pending = getInFlightRanksBuild<CohortCachePayload['items'][number]>() as unknown as Promise<CohortCachePayload> | null
+  if (!pending) {
+    pending = buildCohortSnapshot()
+      .then((snap) => {
+        setCachedRanksCohort(snap as never)
+        return snap
+      })
+      .finally(() => {
+        setInFlightRanksBuild(null)
+      })
+    setInFlightRanksBuild(pending as never)
+  }
+
+  const payload = await pending
+  return { payload, cached: false }
+}
+
+export async function warmUniversityRanksCache(): Promise<void> {
+  try {
+    await getOrBuildCohort()
+  } catch {
+    // Non-fatal on boot if DB isn't ready yet
+  }
+}
+
+export async function recalculateUniversityRanks(filters: {
+  programId?: string
+  departmentId?: string
+  year?: number
+  search?: string
+  filterType?: 'all' | 'deans_list' | 'probation'
+} = {}): Promise<RankListResponse & { durationMs: number }> {
+  const started = Date.now()
+  invalidateRankingsCache()
+  const result = await getUniversityRanks(filters)
+  return {
+    ...result,
+    durationMs: Date.now() - started,
+  }
+}
+
+export async function getUniversityRanks(filters: {
+  programId?: string
+  departmentId?: string
+  year?: number
+  search?: string
+  filterType?: 'all' | 'deans_list' | 'probation'
+}): Promise<RankListResponse> {
+  const { programId, departmentId, year, search, filterType = 'all' } = filters
+  const { payload, cached } = await getOrBuildCohort()
+
+  const searchLower = search?.trim().toLowerCase()
+  const computedList = payload.items.filter(({ student }) => {
+    if (programId && student.programId !== programId) return false
+    if (year && student.year !== year) return false
+    if (departmentId && student.program.departmentId !== departmentId) return false
+    if (searchLower) {
+      const matches =
+        student.name.toLowerCase().includes(searchLower) ||
+        student.studentId.toLowerCase().includes(searchLower) ||
+        student.email.toLowerCase().includes(searchLower)
+      if (!matches) return false
+    }
+    return true
+  })
 
   // Sort: Active status first, then CGPA desc, SGPA desc, Percentage desc, fewer backlogs, higher credits earned, and deterministic studentId fallback
   computedList.sort((a, b) => {
@@ -141,8 +261,9 @@ export async function getUniversityRanks(filters: {
     const rank = index + 1
     const percentile = totalCount > 0 ? Math.round(((totalCount - rank + 1) / totalCount) * 1000) / 10 : 100
     const failedSubjects = item.result.subjects.filter((s) => s.status === 'failed').length
-    const isDeans = item.result.academicSummary.cgpa >= 8.5 && failedSubjects === 0 && item.student.status === 'active'
-    const isProbation = item.result.academicSummary.cgpa < 5.0 || failedSubjects > 0 || item.student.status === 'suspended'
+    const isPending = item.result.regulationVerdict.outcome === 'pending'
+    const isDeans = !isPending && item.result.academicSummary.cgpa >= 8.5 && failedSubjects === 0 && item.student.status === 'active'
+    const isProbation = (!isPending && item.result.academicSummary.cgpa < 5.0) || failedSubjects > 0 || item.student.status === 'suspended'
 
     let medal: 'gold' | 'silver' | 'bronze' | undefined
     if (rank === 1) medal = 'gold'
@@ -212,12 +333,6 @@ export async function getUniversityRanks(filters: {
     filteredStudents = rankedStudents.filter((s) => s.isProbationWatch)
   }
 
-  // Get all programs for filter dropdown
-  const allPrograms = await prisma.program.findMany({
-    select: { id: true, name: true, code: true },
-    orderBy: { name: 'asc' },
-  })
-
   return {
     stats: {
       totalEvaluated,
@@ -230,8 +345,10 @@ export async function getUniversityRanks(filters: {
       topThree,
     },
     students: filteredStudents,
-    programs: allPrograms,
-    years: [1, 2, 3, 4],
+    programs: payload.programs,
+    years: [1, 2, 3, 4, 5],
+    computedAt: payload.computedAt,
+    cached,
   }
 }
 
