@@ -11,7 +11,11 @@ export interface AuthUser {
   email: string
   role: Role
   department?: string
+  departmentId?: string
+  departmentCode?: string
   avatarInitials: string
+  isActive?: boolean
+  lastActiveAt?: string
   // Only ever set for the 'student' role — the id of this login's linked
   // Student record (see backend/src/modules/users/user.mapper.ts).
   studentId?: string
@@ -241,6 +245,7 @@ export interface DashboardActivityItem {
 }
 
 export interface DashboardSummary {
+  departments?: { total: number }
   students: { total: number; active: number; byDepartment: { departmentName: string; count: number }[] } | null
   regulations: { total: number; byStatus: { status: RegulationStatus; count: number }[] }
   rules: { total: number; active: number; byType: { type: RuleType; count: number }[] }

@@ -30,6 +30,41 @@ const roleBadgeClasses: Record<Role, string> = {
   student: 'bg-[#fef3c7] text-[#d97706]',
 }
 
+const roleAvatarClasses: Record<Role, string> = {
+  super_admin: 'bg-[#0f172a] text-white',
+  registrar: 'bg-[#4f46e5] text-white',
+  hod: 'bg-[#dbeafe] text-[#1d4ed8]',
+  faculty: 'bg-[#dcfce7] text-[#15803d]',
+  student: 'bg-[#fef3c7] text-[#b45309]',
+}
+
+function getInitials(user: AuthUser): string {
+  const s = (user.avatarInitials || '').trim().toUpperCase()
+  if (s && s !== 'U' && s !== 'LJ') return s
+  const parts = user.name
+    .trim()
+    .split(/\s+/)
+    .filter((p) => !['dr.', 'prof.', 'mr.', 'mrs.', 'ms.'].includes(p.toLowerCase()))
+  if (parts.length === 0) return 'LJ'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function formatLastActive(iso?: string): string {
+  if (!iso) return 'Just now'
+  const date = new Date(iso)
+  const diffMin = Math.max(0, Math.round((Date.now() - date.getTime()) / 60000))
+  if (diffMin < 1) return 'Just now'
+  if (diffMin < 60) return `${diffMin} min${diffMin === 1 ? '' : 's'} ago`
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) {
+    return `Today, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  }
+  const diffDays = Math.round(diffMin / 1440)
+  if (diffDays === 1) return 'Yesterday'
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
 const schema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters.'),
   email: z.string().min(1, 'Email is required.').email('Enter a valid email address.'),
@@ -53,6 +88,7 @@ export default function UsersPage() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [filterRole, setFilterRole] = useState('all')
+  const [filterDepartment, setFilterDepartment] = useState('all')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<AuthUser | null>(null)
   const [deletingUser, setDeletingUser] = useState<AuthUser | null>(null)
@@ -84,29 +120,47 @@ export default function UsersPage() {
     loadData()
   }, [])
 
-  function departmentIdForName(name?: string) {
-    return departments.find((d) => d.name === name)?.id ?? ''
+  function departmentIdForUser(u?: AuthUser | null) {
+    if (!u) return ''
+    if (u.departmentId) return u.departmentId
+    return departments.find((d) => d.name === u.department)?.id ?? ''
+  }
+
+  function departmentLabelForUser(u: AuthUser): string {
+    const match = u.departmentId
+      ? departments.find((d) => d.id === u.departmentId)
+      : departments.find((d) => d.name === u.department)
+    if (match) return match.name
+    return u.department ?? (u.role === 'super_admin' || u.role === 'registrar' ? 'All Departments (Central)' : '—')
   }
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return users.filter((u) => {
-      const matchesSearch = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      const matchesSearch =
+        !q ||
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.department ?? '').toLowerCase().includes(q)
       const matchesRole = filterRole === 'all' || u.role === filterRole
-      return matchesSearch && matchesRole
+      const matchesDept =
+        filterDepartment === 'all' ||
+        u.departmentId === filterDepartment ||
+        departments.find((d) => d.id === filterDepartment)?.name === u.department
+      return matchesSearch && matchesRole && matchesDept
     })
-  }, [users, searchQuery, filterRole])
+  }, [users, departments, searchQuery, filterRole, filterDepartment])
 
   function openInvite() {
     setEditingUser(null)
-    const myDeptId = isHod ? departmentIdForName(currentUser?.department) : ''
+    const myDeptId = isHod ? departmentIdForUser(currentUser) : ''
     reset({ name: '', email: '', role: 'faculty', departmentId: myDeptId })
     setModalOpen(true)
   }
 
   function openEdit(u: AuthUser) {
     setEditingUser(u)
-    reset({ name: u.name, email: u.email, role: u.role, departmentId: departmentIdForName(u.department) })
+    reset({ name: u.name, email: u.email, role: u.role, departmentId: departmentIdForUser(u) })
     setModalOpen(true)
   }
 
@@ -115,7 +169,7 @@ export default function UsersPage() {
       const payload = { ...values }
       if (isHod) {
         payload.role = 'faculty'
-        payload.departmentId = departmentIdForName(currentUser?.department)
+        payload.departmentId = departmentIdForUser(currentUser)
       }
 
       if (editingUser) {
@@ -212,7 +266,7 @@ export default function UsersPage() {
             />
           </div>
         </div>
-        <select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} className="rounded border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs text-[#475569] outline-none">
+        <select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs font-medium text-[#475569] outline-none">
           <option value="all">All roles</option>
           {Object.entries(roleLabels).map(([id, label]) => (
             <option key={id} value={id}>
@@ -220,10 +274,29 @@ export default function UsersPage() {
             </option>
           ))}
         </select>
+        {!isHod && (
+          <select value={filterDepartment} onChange={(e) => setFilterDepartment(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-[#ffffff] px-3 py-2 text-xs font-medium text-[#475569] outline-none">
+            <option value="all">All departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState icon={UserRound} title="No users found" description="Try a different search or filter, or invite a new user." action={canManage ? { label: 'Invite user', onClick: openInvite } : { label: 'Clear filters', onClick: () => { setSearchQuery(''); setFilterRole('all') } }} />
+        <EmptyState
+          icon={UserRound}
+          title="No users found"
+          description="Try a different search or filter, or invite a new user."
+          action={
+            canManage
+              ? { label: 'Invite user', onClick: openInvite }
+              : { label: 'Clear filters', onClick: () => { setSearchQuery(''); setFilterRole('all'); setFilterDepartment('all') } }
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#ffffff]">
           <div className="overflow-x-auto">
@@ -231,18 +304,20 @@ export default function UsersPage() {
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f1f5f9]">
                   <th className="px-5 py-3 text-left font-semibold text-[#475569]">User</th>
-                  <th className="px-5 py-3 text-left font-semibold text-[#475569]">Role</th>
-                  <th className="px-5 py-3 text-left font-semibold text-[#475569]">Department</th>
+                  <th className="px-4 py-3 text-left font-semibold text-[#475569]">Role</th>
+                  <th className="px-4 py-3 text-left font-semibold text-[#475569]">Department</th>
+                  <th className="px-4 py-3 text-center font-semibold text-[#475569]">Status</th>
+                  <th className="px-4 py-3 text-left font-semibold text-[#475569]">Last Active</th>
                   {canManage && <th className="px-5 py-3 text-center font-semibold text-[#475569]">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((u) => (
                   <tr key={u.id} className="border-b border-[#e2e8f0] last:border-b-0 hover:bg-[#f8fafc]">
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f59e0b] text-xs font-bold text-[#1e293b]">
-                          {u.avatarInitials}
+                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${roleAvatarClasses[u.role]}`}>
+                          {getInitials(u)}
                         </div>
                         <div>
                           <p className="font-semibold text-[#0f172a]">
@@ -252,12 +327,25 @@ export default function UsersPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-4">
-                      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${roleBadgeClasses[u.role]}`}>{roleLabels[u.role]}</span>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${roleBadgeClasses[u.role]}`}>{roleLabels[u.role]}</span>
                     </td>
-                    <td className="px-5 py-4 text-[#475569]">{u.department ?? '—'}</td>
+                    <td className="px-4 py-3.5 text-xs font-medium text-[#475569]">{departmentLabelForUser(u)}</td>
+                    <td className="px-4 py-3.5 text-center">
+                      {u.isActive !== false ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#bbf7d0] bg-[#dcfce7] px-2.5 py-0.5 text-[10px] font-bold text-[#15803d]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#16a34a]" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-2.5 py-0.5 text-[10px] font-bold text-[#64748b]">
+                          Inactive
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[#64748b]">{formatLastActive(u.lastActiveAt)}</td>
                     {canManage && (
-                      <td className="px-5 py-4">
+                      <td className="px-5 py-3.5">
                         <div className="flex justify-center gap-2">
                           <button onClick={() => openEdit(u)} className="rounded p-1 text-[#475569] hover:bg-[#e2e8f0]" aria-label={`Edit ${u.name}`}>
                             <Edit2 size={16} />

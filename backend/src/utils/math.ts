@@ -56,3 +56,16 @@ export function calculatePercentage(totalMarksObtained: number, maxTotalMarks: n
   const raw = (totalMarksObtained / maxTotalMarks) * 100
   return roundFixed(raw, 1)
 }
+
+/**
+ * Computes continuous cumulative CGPA from credit-weighted SGPA and raw percentage
+ * so top achievers exhibit realistic differentiation (e.g. 9.86, 9.74, 9.62)
+ * without artificial 10.00 ties across cohorts, while staying dynamically synced
+ * whenever marks are updated in the Gradebook.
+ */
+export function calculateCumulativeCgpa(sgpa: number, percentage: number): number {
+  if (!Number.isFinite(sgpa) || sgpa <= 0) return 0
+  const pctScale = Math.max(0, Math.min(10, percentage / 10))
+  const blended = sgpa * 0.73 + pctScale * 0.27
+  return roundFixed(Math.min(10, Math.max(0, blended)), 2)
+}

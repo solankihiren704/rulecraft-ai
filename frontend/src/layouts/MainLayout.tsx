@@ -45,7 +45,7 @@ interface NavigationItem {
   path: string
   icon: typeof LayoutDashboard
   roles: Role[]
-  badgeKey?: 'students' | 'regulations' | 'programs'
+  badgeKey?: 'students' | 'regulations' | 'departments'
 }
 
 interface NavigationGroup {
@@ -62,7 +62,7 @@ const navigationGroups: NavigationGroup[] = [
   {
     sectionTitle: 'Academic Core',
     items: [
-      { label: 'Academic structure', path: '/academic-structure', icon: Building2, roles: ['super_admin', 'registrar', 'hod'], badgeKey: 'programs' },
+      { label: 'Academic structure', path: '/academic-structure', icon: Building2, roles: ['super_admin', 'registrar', 'hod'], badgeKey: 'departments' },
       { label: 'Regulation Studio', path: '/regulations', icon: BookOpenCheck, roles: ['super_admin', 'registrar', 'hod'], badgeKey: 'regulations' },
       { label: 'Students', path: '/students', icon: GraduationCap, roles: ['super_admin', 'registrar', 'hod', 'faculty'], badgeKey: 'students' },
     ],
@@ -128,10 +128,10 @@ export default function MainLayout() {
     }
   }
 
-  const [sidebarCounts, setSidebarCounts] = useState<{ students?: number; regulations?: number; programs?: number }>({
+  const [sidebarCounts, setSidebarCounts] = useState<{ students?: number; regulations?: number; departments?: number }>({
     students: 750,
     regulations: 50,
-    programs: 50,
+    departments: 8,
   })
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export default function MainLayout() {
         setSidebarCounts({
           students: s.students?.total ?? 750,
           regulations: s.regulations?.total ?? 50,
-          programs: 50,
+          departments: s.departments?.total ?? 8,
         })
       } catch {
         // Fallback to seeded counts
@@ -265,6 +265,21 @@ export default function MainLayout() {
                   ))}
                 </div>
               ))}
+              {canAdminister && (
+                <div className="border-t border-white/[0.08] pt-3">
+                  <button
+                    onClick={() => selectNavigation('/administration')}
+                    className={`group flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left text-[13px] font-medium transition-all ${
+                      location.pathname === '/administration'
+                        ? 'bg-[#1e293b] text-white font-semibold'
+                        : 'text-[#94a3b8] hover:bg-white/[0.04] hover:text-white'
+                    }`}
+                  >
+                    <Settings2 size={17} />
+                    <span>Administration</span>
+                  </button>
+                </div>
+              )}
             </nav>
           </aside>
         </div>
@@ -324,13 +339,22 @@ export default function MainLayout() {
             ))}
           </nav>
           {canAdminister && (
-            <div className="shrink-0 px-5 pb-6">
+            <div className="shrink-0 px-3 pb-6">
               <div className="border-t border-white/[0.08] pt-4">
                 <button
-                  onClick={() => selectNavigation('/users')}
-                  className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2 text-[13px] text-slate-400 hover:bg-white/[0.04] hover:text-slate-100 transition-all"
+                  onClick={() => selectNavigation('/administration')}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-[13px] font-medium transition-all duration-150 ${
+                    location.pathname === '/administration'
+                      ? 'bg-indigo-600/20 text-white font-semibold ring-1 ring-indigo-500/35 border-l-2 border-indigo-400 shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]'
+                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
+                  }`}
                 >
-                  <Settings2 size={16} /> Administration
+                  <Settings2
+                    size={16}
+                    strokeWidth={location.pathname === '/administration' ? 2.2 : 1.7}
+                    className={location.pathname === '/administration' ? 'text-indigo-400' : 'text-slate-400'}
+                  />
+                  <span>Administration</span>
                 </button>
               </div>
             </div>

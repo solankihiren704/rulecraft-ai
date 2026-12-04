@@ -565,9 +565,11 @@ export async function getResult(id: string, user: CurrentUser) {
 export async function buildResultPdf(id: string, user: CurrentUser) {
   const result = await getResult(id, user)
   const buffer = await renderMarksheetPdf(result)
+  const semMatch = result.student.semesterName.match(/\d+/)
+  const semNum = semMatch ? semMatch[0] : String(result.student.year * 2)
   return {
     buffer,
-    filename: `marksheet-${result.student.studentId}.pdf`,
+    filename: `LJ_Marksheet_${result.student.studentId}_Sem${semNum}.pdf`,
     contentType: 'application/pdf',
   }
 }

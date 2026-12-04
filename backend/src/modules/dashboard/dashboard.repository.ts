@@ -8,6 +8,12 @@ export interface OrgScope {
   departmentId?: string
 }
 
+export function departmentCount(scope: OrgScope) {
+  return prisma.department.count({
+    where: scope.departmentId ? { id: scope.departmentId } : undefined,
+  })
+}
+
 export function studentCounts(scope: OrgScope) {
   const where = scope.departmentId ? { program: { departmentId: scope.departmentId } } : {}
   return Promise.all([

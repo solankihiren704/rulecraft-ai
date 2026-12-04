@@ -10,6 +10,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   Search,
+  Settings2,
   TableProperties,
   Trophy,
   Users,
@@ -37,6 +38,7 @@ const pageCommands: CommandItem[] = [
   { id: 'page-ranks', group: 'Pages', label: 'University ranks', detail: "Toppers & Dean's Honor Roll", icon: Trophy, path: '/ranks' },
   { id: 'page-reports', group: 'Pages', label: 'Reports', detail: 'Institutional Audit & Analytics', icon: FileBarChart, path: '/reports' },
   { id: 'page-users', group: 'Pages', label: 'Users & roles', detail: 'Faculty & Administrative Roles', icon: Users, path: '/users' },
+  { id: 'page-administration', group: 'Pages', label: 'Administration', detail: 'System & Institutional Settings', icon: Settings2, path: '/administration' },
   { id: 'page-rules', group: 'Pages', label: 'Rule engine', detail: 'Global Rules Directory', icon: GitBranch, path: '/regulations?tab=rules' },
   { id: 'page-simulator', group: 'Pages', label: 'Simulator', detail: 'Verification Sandbox', icon: FlaskConical, path: '/regulations?tab=simulator' },
 ]

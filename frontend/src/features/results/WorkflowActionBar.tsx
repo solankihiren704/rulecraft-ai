@@ -12,6 +12,8 @@ import {
   ShieldAlert,
   BellRing,
   Bell,
+  FileSpreadsheet,
+  MoreHorizontal,
   Sparkles,
   CheckCheck,
 } from 'lucide-react'
@@ -24,6 +26,7 @@ import * as studentsApi from '@/api/students'
 interface WorkflowActionBarProps {
   workflow: ResultWorkflowRecord | null
   onWorkflowUpdated: (updated: ResultWorkflowRecord) => void
+  onExportConvocationClearance?: () => void
 }
 
 const statusConfig: Record<
@@ -60,11 +63,12 @@ const statusConfig: Record<
   },
 }
 
-export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: WorkflowActionBarProps) {
+export default function WorkflowActionBar({ workflow, onWorkflowUpdated, onExportConvocationClearance }: WorkflowActionBarProps) {
   const { user } = useAuth()
   const { showToast } = useToast()
   const [loading, setLoading] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [notifyModalOpen, setNotifyModalOpen] = useState(false)
   const [isPublishingAndNotifying, setIsPublishingAndNotifying] = useState(false)
   const [customNotes, setCustomNotes] = useState('')
@@ -120,37 +124,34 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
   }
 
   return (
-    <div className="rounded-2xl border border-[#cbd5e1] bg-white p-4 shadow-xs">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div className="rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Status indicator */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0f172a] text-white shadow-xs">
-            <StatusIcon size={20} />
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0f172a] text-white shadow-2xs">
+            <StatusIcon size={16} />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-                <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
-                {cfg.label}
-              </span>
-              <span className="text-xs text-[#94a3b8]">•</span>
-              <span className="text-xs font-semibold text-[#64748b]">{workflow.semesterName}</span>
-            </div>
-            <p className="mt-0.5 text-xs text-[#475569]">
-              Last updated by <span className="font-semibold text-[#0f172a]">{workflow.updatedBy}</span> ({new Date(workflow.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
+              {cfg.label}
+            </span>
+            <span className="text-xs font-semibold text-[#475569]">{workflow.semesterName}</span>
+            <span className="hidden text-[11px] text-[#94a3b8] sm:inline">
+              • Updated by <span className="font-semibold text-[#0f172a]">{workflow.updatedBy}</span> ({new Date(workflow.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+            </span>
           </div>
         </div>
 
-        {/* Action Controls */}
+        {/* Consolidated Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {canSubmit && (
             <button
               onClick={() => handleTransition('submit')}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4338ca] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4338ca] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3]"
             >
-              {loading ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              {loading ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
               <span>Submit for Moderation</span>
             </button>
           )}
@@ -159,9 +160,9 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
             <button
               onClick={() => handleTransition('approve')}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#16a34a] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#15803d]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#16a34a] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#15803d]"
             >
-              {loading ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+              {loading ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle size={13} />}
               <span>Approve Moderated Marks</span>
             </button>
           )}
@@ -170,46 +171,99 @@ export default function WorkflowActionBar({ workflow, onWorkflowUpdated }: Workf
             <button
               onClick={() => setNotifyModalOpen(true)}
               disabled={loading || isPublishingAndNotifying}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:from-emerald-700 hover:to-indigo-800 hover:shadow-md"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:from-emerald-700 hover:to-indigo-800"
             >
-              <BellRing size={14} className="animate-pulse text-emerald-200" />
+              <BellRing size={13} className="text-emerald-200" />
               <span>Release &amp; Notify Cohort</span>
             </button>
           )}
 
-          {workflow.status === 'published' && isRegistrarOrSuperAdmin && (
+          {/* Secondary Governance Dropdown */}
+          <div className="relative">
             <button
-              onClick={() => setNotifyModalOpen(true)}
-              disabled={loading || isPublishingAndNotifying}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 shadow-2xs hover:bg-indigo-100 transition"
-              title="Dispatch notification alerts to student portal"
+              type="button"
+              onClick={() => setActionsMenuOpen((open) => !open)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#f1f5f9]"
+              aria-haspopup="menu"
+              aria-expanded={actionsMenuOpen}
             >
-              <Bell size={13} className="text-indigo-600" />
-              <span>Dispatch Student Alerts</span>
+              <MoreHorizontal size={14} />
+              <span>Governance Actions</span>
+              <ChevronDown size={13} className={actionsMenuOpen ? 'rotate-180 transition-transform' : 'transition-transform'} />
             </button>
-          )}
 
-          {canRevert && (
-            <button
-              onClick={() => handleTransition('revert')}
-              disabled={loading || isPublishingAndNotifying}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f8fafc]"
-              title="Roll back status"
-            >
-              <RotateCcw size={13} />
-              <span>Roll Back</span>
-            </button>
-          )}
+            {actionsMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-9 z-30 w-60 rounded-xl border border-[#e2e8f0] bg-white p-1.5 text-xs shadow-lg"
+              >
+                {onExportConvocationClearance && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActionsMenuOpen(false)
+                      onExportConvocationClearance()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-semibold text-[#0f172a] hover:bg-[#eef2ff] hover:text-[#4338ca]"
+                  >
+                    <FileSpreadsheet size={14} className="text-[#4f46e5]" />
+                    <span>Convocation Clearance Sheet</span>
+                  </button>
+                )}
 
-          {/* Toggle History Dropdown */}
-          <button
-            onClick={() => setShowHistory(!showHistory)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] px-3 py-2 text-xs font-semibold text-[#334155] hover:bg-[#f1f5f9]"
-          >
-            <History size={14} />
-            <span>Audit Trail ({workflow.history?.length || 0})</span>
-            <ChevronDown size={13} className={showHistory ? 'rotate-180 transition-transform' : 'transition-transform'} />
-          </button>
+                {workflow.status === 'published' && isRegistrarOrSuperAdmin && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={loading || isPublishingAndNotifying}
+                    onClick={() => {
+                      setActionsMenuOpen(false)
+                      setNotifyModalOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-semibold text-[#0f172a] hover:bg-[#eef2ff] hover:text-[#4338ca] disabled:opacity-50"
+                  >
+                    <Bell size={14} className="text-[#4f46e5]" />
+                    <span>Dispatch Student Alerts</span>
+                  </button>
+                )}
+
+                {canRevert && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={loading || isPublishingAndNotifying}
+                    onClick={() => {
+                      setActionsMenuOpen(false)
+                      handleTransition('revert')
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-semibold text-[#475569] hover:bg-[#f8fafc] disabled:opacity-50"
+                  >
+                    <RotateCcw size={14} />
+                    <span>Roll Back Status</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setActionsMenuOpen(false)
+                    setShowHistory((prev) => !prev)
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-semibold text-[#334155] hover:bg-[#f8fafc]"
+                >
+                  <span className="flex items-center gap-2">
+                    <History size={14} />
+                    <span>{showHistory ? 'Hide Audit Trail' : 'View Audit Trail'}</span>
+                  </span>
+                  <span className="rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#64748b]">
+                    {workflow.history?.length || 0}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

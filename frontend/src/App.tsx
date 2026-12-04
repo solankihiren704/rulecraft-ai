@@ -15,6 +15,7 @@ const AcademicStructurePage = lazy(() => import('@/features/academic-structure/A
 const RegulationsPage = lazy(() => import('@/features/regulations/RegulationsPage'))
 const RegulationDetailPage = lazy(() => import('@/features/regulations/RegulationDetailPage'))
 const UsersPage = lazy(() => import('@/features/users/UsersPage'))
+const AdministrationPage = lazy(() => import('@/features/administration/AdministrationPage'))
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage'))
 const FinalResultsPage = lazy(() => import('@/features/results/FinalResultsPage'))
 const RankListPage = lazy(() => import('@/features/results/RankListPage'))
@@ -73,6 +74,7 @@ function App() {
                     {/* User & Faculty Administration (Super Admin, Registrar, HOD) */}
                     <Route element={<ProtectedRoute allowedRoles={['super_admin', 'registrar', 'hod']} />}>
                       <Route path="/users" element={<UsersPage />} />
+                      <Route path="/administration" element={<AdministrationPage />} />
                     </Route>
 
                     <Route path="*" element={<Navigate to="/" replace />} />

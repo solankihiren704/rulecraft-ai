@@ -521,13 +521,25 @@ export default function AcademicStructurePage() {
           <p className="mt-2 text-sm text-[#64748b]">Manage departments, programs, semesters, and subjects.</p>
         </div>
         {canManage ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={openImport}
               className="flex w-fit items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#ffffff] px-4 py-2.5 text-xs font-semibold text-[#475569] shadow-sm transition hover:bg-[#f1f5f9]"
             >
-              <Upload size={15} /> Bulk import
+              <Upload size={15} /> Bulk Import
             </button>
+            {activeTab !== 'allocations' && (
+              <button
+                onClick={() => {
+                  setEditingDept(null)
+                  deptForm.reset({ name: '', code: '' })
+                  setDeptModalOpen(true)
+                }}
+                className="flex w-fit items-center gap-2 rounded-lg bg-[#4338ca] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#3730a3]"
+              >
+                <Plus size={15} /> Add Department
+              </button>
+            )}
             {activeTab === 'allocations' ? (
               <button
                 onClick={() => {
@@ -540,12 +552,12 @@ export default function AcademicStructurePage() {
               >
                 <Plus size={15} /> Assign Division Faculty
               </button>
-            ) : activeTab !== 'hierarchy' ? (
+            ) : activeTab !== 'departments' && activeTab !== 'hierarchy' ? (
               <button
                 onClick={openAdd}
                 className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b]"
               >
-                <Plus size={15} /> Add {activeTab.slice(0, -1)}
+                <Plus size={15} /> Add {activeTab === 'programs' ? 'Program' : activeTab === 'semesters' ? 'Semester' : 'Subject'}
               </button>
             ) : null}
           </div>
@@ -611,18 +623,18 @@ export default function AcademicStructurePage() {
             (filteredDepartments.length === 0 ? (
               <EmptyState icon={Search} title="No departments found" description="Try a different search term or add a new department." />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 {filteredDepartments.map((dept) => {
                   const programCount = programs.filter((p) => p.departmentId === dept.id).length
                   return (
-                    <div key={dept.id} className="border border-[#e2e8f0] bg-[#ffffff] p-5">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h3 className="font-semibold text-[#0f172a]">{dept.name}</h3>
-                          <p className="text-xs text-[#94a3b8]">Code: {dept.code}</p>
+                    <div key={dept.id} className="flex flex-col justify-between rounded-xl border border-[#e2e8f0] bg-[#ffffff] p-4 shadow-2xs transition hover:border-[#cbd5e1]">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="line-clamp-2 text-sm font-bold leading-snug text-[#0f172a]">{dept.name}</h3>
+                          <p className="mt-0.5 text-[11px] font-semibold text-[#64748b]">Code: {dept.code}</p>
                         </div>
                         {canManage && (
-                          <div className="flex gap-2">
+                          <div className="flex shrink-0 gap-1">
                             <button
                               onClick={() => {
                                 setEditingDept(dept)
@@ -632,26 +644,26 @@ export default function AcademicStructurePage() {
                               className="rounded p-1 text-[#475569] hover:bg-[#e2e8f0]"
                               aria-label={`Edit ${dept.name}`}
                             >
-                              <Edit2 size={16} />
+                              <Edit2 size={15} />
                             </button>
                             <button
                               onClick={() => setDeletingDept(dept)}
                               className="rounded p-1 text-[#dc2626] hover:bg-[#fee2e2]"
                               aria-label={`Delete ${dept.name}`}
                             >
-                              <Trash2 size={16} />
+                              <Trash2 size={15} />
                             </button>
                           </div>
                         )}
                       </div>
-                      <div className="mt-4 grid grid-cols-2 gap-4">
+                      <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-[#f1f5f9] pt-3">
                         <div>
-                          <p className="text-xs text-[#64748b]">Programs</p>
-                          <p className="font-display text-xl font-bold text-[#0f172a]">{programCount}</p>
+                          <p className="text-[11px] font-medium text-[#64748b]">Programs</p>
+                          <p className="font-display text-lg font-bold text-[#0f172a]">{programCount}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-[#64748b]">Students</p>
-                          <p className="font-display text-xl font-bold text-[#0f172a]">{studentCountFor(dept.id)}</p>
+                          <p className="text-[11px] font-medium text-[#64748b]">Students</p>
+                          <p className="font-display text-lg font-bold text-[#0f172a]">{studentCountFor(dept.id)}</p>
                         </div>
                       </div>
                     </div>
@@ -1413,73 +1425,6 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteDept}
         onCancel={() => setDeletingDept(null)}
       />
-      <Modal
-        open={allocModalOpen}
-        title="Assign Faculty to Subject & Division"
-        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
-        onClose={() => setAllocModalOpen(false)}
-      >
-        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
-          <FormField label="Subject" htmlFor="alloc-subject" required>
-            <select
-              id="alloc-subject"
-              value={allocSubjectId}
-              onChange={(e) => setAllocSubjectId(e.target.value)}
-              className={inputClassName}
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Division" htmlFor="alloc-division" required>
-            <select
-              id="alloc-division"
-              value={allocDivision}
-              onChange={(e) => setAllocDivision(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="Div A">Div A</option>
-              <option value="Div B">Div B</option>
-              <option value="Div C">Div C</option>
-            </select>
-          </FormField>
-          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
-            <select
-              id="alloc-faculty"
-              value={allocFacultyId}
-              onChange={(e) => setAllocFacultyId(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="">Select faculty...</option>
-              {assignableFaculty.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.email})
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setAllocModalOpen(false)}
-              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
-              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
-            >
-              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
-              Save Allocation
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={!!deletingProg}
@@ -1489,73 +1434,6 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteProg}
         onCancel={() => setDeletingProg(null)}
       />
-      <Modal
-        open={allocModalOpen}
-        title="Assign Faculty to Subject & Division"
-        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
-        onClose={() => setAllocModalOpen(false)}
-      >
-        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
-          <FormField label="Subject" htmlFor="alloc-subject" required>
-            <select
-              id="alloc-subject"
-              value={allocSubjectId}
-              onChange={(e) => setAllocSubjectId(e.target.value)}
-              className={inputClassName}
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Division" htmlFor="alloc-division" required>
-            <select
-              id="alloc-division"
-              value={allocDivision}
-              onChange={(e) => setAllocDivision(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="Div A">Div A</option>
-              <option value="Div B">Div B</option>
-              <option value="Div C">Div C</option>
-            </select>
-          </FormField>
-          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
-            <select
-              id="alloc-faculty"
-              value={allocFacultyId}
-              onChange={(e) => setAllocFacultyId(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="">Select faculty...</option>
-              {assignableFaculty.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.email})
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setAllocModalOpen(false)}
-              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
-              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
-            >
-              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
-              Save Allocation
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={!!deletingSem}
@@ -1565,73 +1443,6 @@ export default function AcademicStructurePage() {
         onConfirm={confirmDeleteSem}
         onCancel={() => setDeletingSem(null)}
       />
-      <Modal
-        open={allocModalOpen}
-        title="Assign Faculty to Subject & Division"
-        description="Allocate a faculty member for a class division (e.g., Div A, Div B, Div C)."
-        onClose={() => setAllocModalOpen(false)}
-      >
-        <form onSubmit={handleSaveNewAllocation} className="space-y-4">
-          <FormField label="Subject" htmlFor="alloc-subject" required>
-            <select
-              id="alloc-subject"
-              value={allocSubjectId}
-              onChange={(e) => setAllocSubjectId(e.target.value)}
-              className={inputClassName}
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Division" htmlFor="alloc-division" required>
-            <select
-              id="alloc-division"
-              value={allocDivision}
-              onChange={(e) => setAllocDivision(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="Div A">Div A</option>
-              <option value="Div B">Div B</option>
-              <option value="Div C">Div C</option>
-            </select>
-          </FormField>
-          <FormField label="Faculty Member" htmlFor="alloc-faculty" required>
-            <select
-              id="alloc-faculty"
-              value={allocFacultyId}
-              onChange={(e) => setAllocFacultyId(e.target.value)}
-              className={inputClassName}
-            >
-              <option value="">Select faculty...</option>
-              {assignableFaculty.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.email})
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setAllocModalOpen(false)}
-              className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#f1f5f9]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingAlloc || !allocSubjectId || !allocFacultyId}
-              className="flex items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1e293b] disabled:opacity-60"
-            >
-              {savingAlloc && <Loader2 size={14} className="animate-spin" />}
-              Save Allocation
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={!!deletingSubj}

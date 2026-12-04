@@ -265,7 +265,7 @@ export default function GradebookPage() {
           : `Imported marks for ${res.savedCount} student(s) in ${res.subjectCode}.`,
         'success'
       )
-      await loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode)
+      await loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode, selectedDivision)
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to import marks sheet.', 'error')
     } finally {
@@ -342,7 +342,7 @@ export default function GradebookPage() {
         'success'
       )
       // Reload to reflect saved markers
-      loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode)
+      loadGradebook(selectedDepartmentId, selectedProgramId, selectedSemesterId, selectedSubjectCode, selectedDivision)
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to save gradebook.', 'error')
     } finally {
@@ -684,7 +684,9 @@ export default function GradebookPage() {
             <span><strong>LJ University Regulation Engine Active:</strong> Enforcing 75% attendance threshold (condonable to 65% with Dean approval), 40% minimum pass score, and up to 5 grace marks.</span>
           </div>
           <span className="font-mono text-[11px] font-bold text-indigo-700 uppercase tracking-wide">
-            AP-2024 Policy
+            {data?.selectedRegulation?.code
+              ? `${data.selectedRegulation.code} · REG-${data?.selectedDepartment?.code ?? 'LJ'}-2024`
+              : `REG-${data?.selectedDepartment?.code ?? 'LJ'}-2024`}
           </span>
         </div>
       )}

@@ -20,7 +20,6 @@ import {
   Calendar,
   Filter,
   RotateCcw,
-  FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -258,7 +257,12 @@ export default function FinalResultsPage() {
     setIsDownloadingPdf(true)
     try {
       const { blob, filename } = await studentsApi.downloadResultPdf(selectedStudentId)
-      triggerBlobDownload(blob, filename)
+      const semMatch = result.student.semesterName.match(/\d+/)
+      const semNum = semMatch ? semMatch[0] : String(result.student.year * 2)
+      const resolvedFilename = filename.startsWith('LJ_Marksheet_')
+        ? filename
+        : `LJ_Marksheet_${result.student.studentId}_Sem${semNum}.pdf`
+      triggerBlobDownload(blob, resolvedFilename)
       showToast('Official Marksheet PDF downloaded.')
     } catch {
       showToast('Failed to download marksheet PDF.', 'error')
@@ -390,53 +394,37 @@ export default function FinalResultsPage() {
   const isStudentRestricted = isStudent && workflow && workflow.status !== 'published'
 
   return (
-    <div className="mx-auto max-w-[1440px] px-5 pb-16 pt-8 sm:px-9 lg:px-12">
-      {/* Page Header */}
-      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end print:hidden">
+    <div className="mx-auto max-w-[1440px] px-5 pb-12 pt-4 sm:px-9 lg:px-12">
+      {/* Compact Page Header */}
+      <div className="mb-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-center print:hidden">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="flex h-6 items-center gap-1.5 rounded-full bg-[#eef2ff] px-2.5 text-[11px] font-bold uppercase tracking-wider text-[#4338ca]">
-              <Award size={13} /> Examination Controller
+          <div className="flex items-center gap-2">
+            <span className="flex h-5 items-center gap-1 rounded-full bg-[#eef2ff] px-2 text-[10px] font-bold uppercase tracking-wider text-[#4338ca]">
+              <Award size={11} /> Examination Controller
             </span>
-            <span className="text-xs text-[#94a3b8]">Verified by LJ Result Engine</span>
+            <span className="text-[11px] text-[#94a3b8]">Verified by LJ Result Engine</span>
           </div>
-          <h1 className="font-display text-[30px] font-bold tracking-tight text-[#0f172a] sm:text-[36px]">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0f172a] sm:text-[28px]">
             Final Results & Marksheet
           </h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            {isStudent
-              ? 'Your official semester performance, subject grades, GPA, and automated regulation compliance audit.'
-              : 'Official semester performance, subject grades, GPA, and automated regulation compliance audit.'}
-          </p>
         </div>
 
-        {/* Top Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!isStudent && (
-            <button
-              onClick={handleExportConvocationClearance}
-              className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/90 px-3.5 py-2.5 text-xs font-bold text-indigo-900 shadow-xs transition hover:bg-indigo-100 hover:border-indigo-300"
-              title="Export Academic Council & Convocation Clearance Report"
-            >
-              <FileSpreadsheet size={15} className="text-indigo-600" />
-              Convocation Clearance Sheet
-            </button>
-          )}
-
+        {/* Primary Export Actions */}
+        <div className="flex flex-wrap items-center gap-2">
           {result && !isStudentRestricted && (
             <>
               <button
                 onClick={handlePrint}
-                className="flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-2.5 text-xs font-bold text-[#334155] shadow-xs transition hover:bg-[#f8fafc]"
+                className="flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-bold text-[#334155] shadow-2xs transition hover:bg-[#f8fafc]"
               >
-                <Printer size={15} /> Print Marksheet
+                <Printer size={14} /> Print Marksheet
               </button>
               <button
                 onClick={handleDownloadPdf}
                 disabled={isDownloadingPdf}
-                className="flex items-center gap-2 rounded-lg bg-[#4338ca] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#3730a3] disabled:opacity-70"
+                className="flex items-center gap-1.5 rounded-lg bg-[#4338ca] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#3730a3] disabled:opacity-70"
               >
-                {isDownloadingPdf ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                {isDownloadingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 Download Official PDF
               </button>
             </>
@@ -446,21 +434,22 @@ export default function FinalResultsPage() {
 
       {/* Staff Lifecycle / Workflow Action Bar */}
       {!isStudent && (
-        <div className="mb-6 print:hidden">
+        <div className="mb-3 print:hidden">
           <WorkflowActionBar
             workflow={workflow}
             onWorkflowUpdated={(updated) => {
               setWorkflow(updated)
               if (result) setResult({ ...result, publicationStatus: updated.status })
             }}
+            onExportConvocationClearance={handleExportConvocationClearance}
           />
         </div>
       )}
 
       {/* Cascading Filter Bar: Department -> Program -> Semester -> Student (Staff only) */}
       {!isStudent && (
-        <div className="mb-6 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-xs print:hidden">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
+        <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-white px-4 py-3 shadow-2xs print:hidden">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-2">
             <div className="flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#eef2ff] text-[#4f46e5]">
                 <Filter size={14} />
@@ -699,27 +688,27 @@ export default function FinalResultsPage() {
 
       {/* Tab Switcher: Official Grade Card vs What-If Simulator */}
       {result && !isStudentRestricted && (
-        <div className="mb-6 flex items-center gap-2 border-b border-[#e2e8f0] pb-2 print:hidden">
+        <div className="mb-3 flex items-center gap-2 border-b border-[#e2e8f0] pb-1.5 print:hidden">
           <button
             onClick={() => setActiveTab('marksheet')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition-all ${
               activeTab === 'marksheet'
                 ? 'bg-[#0f172a] text-white shadow-xs'
                 : 'text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]'
             }`}
           >
-            <FileText size={15} />
+            <FileText size={14} />
             <span>Official Marksheet & Grade Report</span>
           </button>
           <button
             onClick={() => setActiveTab('calculator')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition-all ${
               activeTab === 'calculator'
                 ? 'bg-[#4338ca] text-white shadow-xs'
                 : 'text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]'
             }`}
           >
-            <Calculator size={15} />
+            <Calculator size={14} />
             <span>🎯 What-If Target CGPA Calculator</span>
           </button>
         </div>
@@ -756,27 +745,29 @@ export default function FinalResultsPage() {
         activeTab === 'calculator' ? (
           <TargetCalculator initialData={result} />
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* The Official Printed Marksheet Container */}
-            <div className="overflow-hidden rounded-2xl border border-[#cbd5e1] bg-white p-6 shadow-xs sm:p-10 print:border-none print:p-0 print:shadow-none">
-              {/* University Emblem Header */}
-              <div className="border-b-2 border-[#0f172a] pb-6 text-center">
-                <div className="mx-auto mb-3 flex items-center justify-center">
-                  <img src="/lj-logo.png" alt="LJ University" className="h-16 w-auto object-contain max-w-[340px]" />
+            <div className="overflow-hidden rounded-2xl border border-[#cbd5e1] bg-white p-5 shadow-xs sm:p-6 print:border-none print:p-0 print:shadow-none">
+              {/* Compact University Emblem Header */}
+              <div className="flex flex-col items-center justify-between gap-3 border-b-2 border-[#0f172a] pb-3.5 text-center sm:flex-row sm:text-left">
+                <div className="flex items-center gap-3.5">
+                  <img src="/lj-logo.png" alt="LJ University" className="h-11 w-auto max-w-[200px] object-contain" />
+                  <div>
+                    <h2 className="font-display text-xl font-black tracking-tight text-[#0f172a] sm:text-2xl">
+                      LJ UNIVERSITY
+                    </h2>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                      Office of the Controller of Academic Examinations
+                    </p>
+                  </div>
                 </div>
-                <h2 className="font-display text-2xl font-black tracking-tight text-[#0f172a] sm:text-3xl">
-                  LJ UNIVERSITY
-                </h2>
-                <p className="mt-1 text-xs font-bold uppercase tracking-widest text-[#64748b]">
-                  Office of the Controller of Academic Examinations
-                </p>
-                <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-[#c7d2fe] bg-[#eef2ff] px-3.5 py-1 text-xs font-black text-[#4338ca]">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#c7d2fe] bg-[#eef2ff] px-3.5 py-1 text-xs font-black text-[#4338ca]">
                   OFFICIAL GRADE REPORT & MARKSHEET
                 </div>
               </div>
 
               {/* Student Profile Card & QR Verification Stamp */}
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4 print:grid-cols-4 print:break-inside-avoid">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4 print:grid-cols-4 print:break-inside-avoid">
                 <div className="col-span-3 grid grid-cols-2 gap-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-5 text-xs sm:grid-cols-4 print:col-span-3 print:grid-cols-2 print:p-3">
                   <div>
                     <p className="text-[#94a3b8]">Student Name</p>
@@ -1008,21 +999,57 @@ export default function FinalResultsPage() {
                 </div>
               </div>
 
+              {/* Compact Grading System Legend */}
+              <div className="mt-6 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 print:mt-4 print:break-inside-avoid">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                  Grading System Legend (10-Point CBCS Scale)
+                </p>
+                <p className="mt-1 font-mono text-[11px] font-semibold text-[#0f172a]">
+                  O: 90–100 [10] &nbsp;|&nbsp; A+: 80–89 [9] &nbsp;|&nbsp; A: 70–79 [8] &nbsp;|&nbsp; B+: 60–69 [7] &nbsp;|&nbsp; B: 50–59 [6] &nbsp;|&nbsp; C: 40–49 [5] &nbsp;|&nbsp; F: &lt;40 [0]
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#64748b]">
+                  Passing Criterion: Minimum Grade C (40%) or policy override &bull; SGPA/CGPA computed as credit-weighted mean of Grade Points.
+                </p>
+              </div>
+
               {/* Marksheet Official Verification Footer */}
-              <div className="mt-10 flex flex-col items-center justify-between gap-6 border-t border-[#e2e8f0] pt-6 sm:flex-row">
-                <div>
+              <div className="mt-6 flex flex-col items-start justify-between gap-5 border-t border-[#e2e8f0] pt-5 sm:flex-row sm:items-center print:break-inside-avoid">
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#4338ca]">
+                    Officially Verified Academic Record &bull; LJ Result Engine
+                  </p>
                   <p className="text-xs font-bold text-[#0f172a]">OFFICE OF THE CONTROLLER OF EXAMINATIONS</p>
-                  <p className="text-[11px] text-[#64748b]">LJ University • Central Evaluation Board</p>
-                  <p className="mt-1 text-[10px] text-[#94a3b8]">
-                    Certificate No: <span className="font-mono">{result.verification?.certificateNo}</span>
+                  <p className="text-[11px] text-[#64748b]">
+                    Date of Issue:{' '}
+                    <span className="font-semibold text-[#0f172a]">
+                      {new Date(result.generatedAt || Date.now()).toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                    {' '}&bull;{' '}
+                    LJ University &bull; Central Evaluation Board
+                  </p>
+                  <p className="pt-0.5 text-[10px] text-[#64748b]">
+                    Verification ID: <span className="font-mono font-semibold text-[#0f172a]">{result.verification?.certificateNo}</span>
+                    {result.verification?.documentHash && (
+                      <>
+                        {' '}&bull; Document Hash:{' '}
+                        <span className="font-mono font-semibold text-[#4338ca]">{result.verification.documentHash}</span>
+                      </>
+                    )}
                   </p>
                 </div>
-                <div className="text-center sm:text-right">
-                  <div className="inline-block border-b border-[#0f172a] pb-1 font-serif text-sm italic text-[#0f172a]">
+                <div className="rounded-xl border border-[#c7d2fe] bg-[#f5f7ff] px-5 py-3 text-center">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#15803d]">
+                    Digitally Signed &amp; Verified
+                  </p>
+                  <div className="mt-0.5 border-b border-[#0f172a]/30 pb-0.5 font-serif text-sm italic text-[#1e1b4b]">
                     Prof. Neha Iyer
                   </div>
-                  <p className="mt-1 text-xs font-bold text-[#0f172a]">Controller of Examinations</p>
-                  <p className="text-[11px] font-medium text-[#16a34a]">✓ Digitally Authenticated Record</p>
+                  <p className="mt-1 text-[11px] font-bold text-[#0f172a]">Controller of Examinations</p>
+                  <p className="text-[10px] font-medium text-[#475569]">LJ University, Ahmedabad</p>
                 </div>
               </div>
             </div>

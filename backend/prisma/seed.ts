@@ -10,6 +10,7 @@ import path from 'node:path'
 import { prisma } from '../src/config/prisma'
 import { logger } from '../src/utils/logger'
 import { hashPassword } from '../src/utils/password'
+import { calculateSgpa, calculatePercentage, calculateCumulativeCgpa } from '../src/utils/math'
 
 const DEMO_PASSWORD = 'Demo@1234'
 
@@ -40,10 +41,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BCA',
         years: 3,
         subjects: [
-          { code: 'BCA101', name: 'Programming in C', credits: 4 },
-          { code: 'BCA102', name: 'Web Development Fundamentals', credits: 4 },
-          { code: 'BCA103', name: 'Database Management Systems', credits: 4 },
-          { code: 'BCA104', name: 'Computer Organization & Architecture', credits: 4 },
+          { code: 'BCA401', name: 'Advanced Data Structures & Algorithms', credits: 4 },
+          { code: 'BCA402', name: 'Enterprise Web Applications', credits: 4 },
+          { code: 'BCA403', name: 'Database Management Systems', credits: 4 },
+          { code: 'BCA404', name: 'Computer Organization & Architecture', credits: 4 },
         ],
       },
       {
@@ -51,10 +52,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BSCIT',
         years: 3,
         subjects: [
-          { code: 'BIT101', name: 'Python Programming', credits: 4 },
-          { code: 'BIT102', name: 'Data Communications', credits: 4 },
-          { code: 'BIT103', name: 'Operating Systems', credits: 4 },
-          { code: 'BIT104', name: 'Object Oriented Concepts', credits: 4 },
+          { code: 'BIT401', name: 'Design & Analysis of Algorithms', credits: 4 },
+          { code: 'BIT402', name: 'Full-Stack Web Engineering', credits: 4 },
+          { code: 'BIT403', name: 'Computer Networks & Security', credits: 4 },
+          { code: 'BIT404', name: 'Software Engineering & Agile Practices', credits: 4 },
         ],
       },
       {
@@ -62,10 +63,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MCA',
         years: 2,
         subjects: [
-          { code: 'MCA101', name: 'Advanced Data Structures & Algorithms', credits: 4 },
-          { code: 'MCA102', name: 'Cloud Computing & DevOps', credits: 4 },
-          { code: 'MCA103', name: 'Enterprise Java & Spring Boot', credits: 4 },
-          { code: 'MCA104', name: 'Deep Learning & Neural Networks', credits: 4 },
+          { code: 'MCA401', name: 'Advanced Data Structures & Algorithms', credits: 4 },
+          { code: 'MCA402', name: 'Cloud Computing & DevOps', credits: 4 },
+          { code: 'MCA403', name: 'Enterprise Java & Spring Boot', credits: 4 },
+          { code: 'MCA404', name: 'Deep Learning & Neural Networks', credits: 4 },
         ],
       },
       {
@@ -73,10 +74,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MSCIT',
         years: 2,
         subjects: [
-          { code: 'MIT101', name: 'Distributed Systems', credits: 4 },
-          { code: 'MIT102', name: 'Big Data Analytics', credits: 4 },
-          { code: 'MIT103', name: 'Full-Stack Web Architectures', credits: 4 },
-          { code: 'MIT104', name: 'Machine Learning Foundations', credits: 4 },
+          { code: 'MIT401', name: 'Distributed Systems', credits: 4 },
+          { code: 'MIT402', name: 'Big Data Analytics', credits: 4 },
+          { code: 'MIT403', name: 'Full-Stack Web Architectures', credits: 4 },
+          { code: 'MIT404', name: 'Machine Learning Foundations', credits: 4 },
         ],
       },
       {
@@ -84,10 +85,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MSCITCS',
         years: 2,
         subjects: [
-          { code: 'SEC101', name: 'Network Security & Cryptography', credits: 4 },
-          { code: 'SEC102', name: 'Ethical Hacking & Penetration Testing', credits: 4 },
-          { code: 'SEC103', name: 'Cyber Forensics & Incident Response', credits: 4 },
-          { code: 'SEC104', name: 'Application Security & DevSecOps', credits: 4 },
+          { code: 'SEC401', name: 'Network Security & Cryptography', credits: 4 },
+          { code: 'SEC402', name: 'Ethical Hacking & Penetration Testing', credits: 4 },
+          { code: 'SEC403', name: 'Cyber Forensics & Incident Response', credits: 4 },
+          { code: 'SEC404', name: 'Application Security & DevSecOps', credits: 4 },
         ],
       },
       {
@@ -95,10 +96,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'IMCA',
         years: 5,
         subjects: [
-          { code: 'IMC101', name: 'Foundations of Computing', credits: 4 },
-          { code: 'IMC102', name: 'Discrete Mathematics', credits: 4 },
-          { code: 'IMC103', name: 'Software Engineering Methodologies', credits: 4 },
-          { code: 'IMC104', name: 'Computer Networks', credits: 4 },
+          { code: 'IMC401', name: 'System Analysis & Software Architecture', credits: 4 },
+          { code: 'IMC402', name: 'Discrete Mathematics', credits: 4 },
+          { code: 'IMC403', name: 'Software Engineering Methodologies', credits: 4 },
+          { code: 'IMC404', name: 'Computer Networks', credits: 4 },
         ],
       },
       {
@@ -106,16 +107,16 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'IMSCIT',
         years: 5,
         subjects: [
-          { code: 'IMI101', name: 'Algorithms & Problem Solving', credits: 4 },
-          { code: 'IMI102', name: 'Modern Database Architectures', credits: 4 },
-          { code: 'IMI103', name: 'Internet of Things (IoT)', credits: 4 },
-          { code: 'IMI104', name: 'Information Security Essentials', credits: 4 },
+          { code: 'IMI401', name: 'Algorithms & Problem Solving', credits: 4 },
+          { code: 'IMI402', name: 'Modern Database Architectures', credits: 4 },
+          { code: 'IMI403', name: 'Internet of Things (IoT)', credits: 4 },
+          { code: 'IMI404', name: 'Information Security Essentials', credits: 4 },
         ],
       },
     ],
   },
   {
-    name: 'School of Engineering & Technology (LJIET & Polytechnic)',
+    name: 'School of Engineering & Technology (LJIET)',
     code: 'LJIET',
     programs: [
       {
@@ -123,10 +124,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTCE',
         years: 4,
         subjects: [
-          { code: 'CE101', name: 'Data Structures & Algorithms', credits: 4 },
-          { code: 'CE102', name: 'Object Oriented Programming in Java', credits: 4 },
-          { code: 'CE103', name: 'Operating Systems Principles', credits: 4 },
-          { code: 'CE104', name: 'Discrete Mathematics & Graph Theory', credits: 4 },
+          { code: 'CE401', name: 'Data Structures & Algorithms', credits: 4 },
+          { code: 'CE402', name: 'Object Oriented Programming in Java', credits: 4 },
+          { code: 'CE403', name: 'Operating Systems Principles', credits: 4 },
+          { code: 'CE404', name: 'Discrete Mathematics & Graph Theory', credits: 4 },
         ],
       },
       {
@@ -134,10 +135,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTIT',
         years: 4,
         subjects: [
-          { code: 'IT101', name: 'Design and Analysis of Algorithms', credits: 4 },
-          { code: 'IT102', name: 'Database Management Systems', credits: 4 },
-          { code: 'IT103', name: 'Computer Networks', credits: 4 },
-          { code: 'IT104', name: 'Web Technology & Frameworks', credits: 4 },
+          { code: 'IT401', name: 'Design and Analysis of Algorithms', credits: 4 },
+          { code: 'IT402', name: 'Database Management Systems', credits: 4 },
+          { code: 'IT403', name: 'Computer Networks', credits: 4 },
+          { code: 'IT404', name: 'Web Technology & Frameworks', credits: 4 },
         ],
       },
       {
@@ -145,10 +146,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTAIML',
         years: 4,
         subjects: [
-          { code: 'AIM101', name: 'Foundations of Artificial Intelligence', credits: 4 },
-          { code: 'AIM102', name: 'Applied Machine Learning', credits: 4 },
-          { code: 'AIM103', name: 'Probability & Statistics for AI', credits: 4 },
-          { code: 'AIM104', name: 'Computer Vision & Pattern Recognition', credits: 4 },
+          { code: 'AIM401', name: 'Deep Learning & Neural Architectures', credits: 4 },
+          { code: 'AIM402', name: 'Applied Machine Learning', credits: 4 },
+          { code: 'AIM403', name: 'Probability & Statistics for AI', credits: 4 },
+          { code: 'AIM404', name: 'Computer Vision & Pattern Recognition', credits: 4 },
         ],
       },
       {
@@ -156,10 +157,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTAIDS',
         years: 4,
         subjects: [
-          { code: 'ADS101', name: 'Data Mining & Data Warehousing', credits: 4 },
-          { code: 'ADS102', name: 'Big Data Processing Frameworks', credits: 4 },
-          { code: 'ADS103', name: 'Predictive Modeling & Analytics', credits: 4 },
-          { code: 'ADS104', name: 'Data Visualization Techniques', credits: 4 },
+          { code: 'ADS401', name: 'Data Mining & Data Warehousing', credits: 4 },
+          { code: 'ADS402', name: 'Big Data Processing Frameworks', credits: 4 },
+          { code: 'ADS403', name: 'Predictive Modeling & Analytics', credits: 4 },
+          { code: 'ADS404', name: 'Data Visualization Techniques', credits: 4 },
         ],
       },
       {
@@ -167,10 +168,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTRAI',
         years: 4,
         subjects: [
-          { code: 'RAI101', name: 'Robotics Kinematics & Dynamics', credits: 4 },
-          { code: 'RAI102', name: 'Sensors, Actuators & Microcontrollers', credits: 4 },
-          { code: 'RAI103', name: 'Autonomous Systems & Navigation', credits: 4 },
-          { code: 'RAI104', name: 'Embedded Machine Learning', credits: 4 },
+          { code: 'RAI401', name: 'Robotics Kinematics & Dynamics', credits: 4 },
+          { code: 'RAI402', name: 'Sensors, Actuators & Microcontrollers', credits: 4 },
+          { code: 'RAI403', name: 'Autonomous Systems & Navigation', credits: 4 },
+          { code: 'RAI404', name: 'Embedded Machine Learning', credits: 4 },
         ],
       },
       {
@@ -178,10 +179,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTCSD',
         years: 4,
         subjects: [
-          { code: 'CSD101', name: 'UI/UX Design Systems', credits: 4 },
-          { code: 'CSD102', name: 'Interactive Web & Mobile Computing', credits: 4 },
-          { code: 'CSD103', name: 'Computer Graphics & Animation', credits: 4 },
-          { code: 'CSD104', name: 'Human-Computer Interaction', credits: 4 },
+          { code: 'CSD401', name: 'UI/UX Design Systems', credits: 4 },
+          { code: 'CSD402', name: 'Interactive Web & Mobile Computing', credits: 4 },
+          { code: 'CSD403', name: 'Computer Graphics & Animation', credits: 4 },
+          { code: 'CSD404', name: 'Human-Computer Interaction', credits: 4 },
         ],
       },
       {
@@ -189,10 +190,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTEC',
         years: 4,
         subjects: [
-          { code: 'EC101', name: 'Digital Logic & Circuit Design', credits: 4 },
-          { code: 'EC102', name: 'Analog Electronic Circuits', credits: 4 },
-          { code: 'EC103', name: 'Signals, Systems & DSP', credits: 4 },
-          { code: 'EC104', name: 'Electromagnetic Field Theory', credits: 4 },
+          { code: 'EC401', name: 'Digital Logic & Circuit Design', credits: 4 },
+          { code: 'EC402', name: 'Analog Electronic Circuits', credits: 4 },
+          { code: 'EC403', name: 'Signals, Systems & DSP', credits: 4 },
+          { code: 'EC404', name: 'Electromagnetic Field Theory', credits: 4 },
         ],
       },
       {
@@ -200,10 +201,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTMECH',
         years: 4,
         subjects: [
-          { code: 'ME101', name: 'Engineering Thermodynamics', credits: 4 },
-          { code: 'ME102', name: 'Fluid Mechanics & Hydraulic Machines', credits: 4 },
-          { code: 'ME103', name: 'Theory of Machines & Mechanisms', credits: 4 },
-          { code: 'ME104', name: 'Manufacturing Technology & CNC', credits: 4 },
+          { code: 'ME401', name: 'Engineering Thermodynamics', credits: 4 },
+          { code: 'ME402', name: 'Fluid Mechanics & Hydraulic Machines', credits: 4 },
+          { code: 'ME403', name: 'Theory of Machines & Mechanisms', credits: 4 },
+          { code: 'ME404', name: 'Manufacturing Technology & CNC', credits: 4 },
         ],
       },
       {
@@ -211,10 +212,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTCIV',
         years: 4,
         subjects: [
-          { code: 'CV101', name: 'Structural Analysis & Design', credits: 4 },
-          { code: 'CV102', name: 'Concrete Technology & Building Materials', credits: 4 },
-          { code: 'CV103', name: 'Geotechnical & Foundation Engineering', credits: 4 },
-          { code: 'CV104', name: 'Surveying & Transportation Engineering', credits: 4 },
+          { code: 'CV401', name: 'Structural Analysis & Design', credits: 4 },
+          { code: 'CV402', name: 'Concrete Technology & Building Materials', credits: 4 },
+          { code: 'CV403', name: 'Geotechnical & Foundation Engineering', credits: 4 },
+          { code: 'CV404', name: 'Surveying & Transportation Engineering', credits: 4 },
         ],
       },
       {
@@ -222,10 +223,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BTCHEM',
         years: 4,
         subjects: [
-          { code: 'CH101', name: 'Chemical Process Calculations', credits: 4 },
-          { code: 'CH102', name: 'Heat & Mass Transfer Operations', credits: 4 },
-          { code: 'CH103', name: 'Chemical Reaction Engineering', credits: 4 },
-          { code: 'CH104', name: 'Process Dynamics & Instrumentation', credits: 4 },
+          { code: 'CH401', name: 'Chemical Process Calculations', credits: 4 },
+          { code: 'CH402', name: 'Heat & Mass Transfer Operations', credits: 4 },
+          { code: 'CH403', name: 'Chemical Reaction Engineering', credits: 4 },
+          { code: 'CH404', name: 'Process Dynamics & Instrumentation', credits: 4 },
         ],
       },
       {
@@ -233,10 +234,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'DIPCE',
         years: 3,
         subjects: [
-          { code: 'DCE101', name: 'Basics of Computer Hardware & Networks', credits: 4 },
-          { code: 'DCE102', name: 'C and C++ Programming', credits: 4 },
-          { code: 'DCE103', name: 'Relational Database Concepts', credits: 4 },
-          { code: 'DCE104', name: 'Web Designing Workshop', credits: 4 },
+          { code: 'DCE401', name: 'Enterprise Network Administration', credits: 4 },
+          { code: 'DCE402', name: 'Object-Oriented Design in C++', credits: 4 },
+          { code: 'DCE403', name: 'Relational Database Concepts', credits: 4 },
+          { code: 'DCE404', name: 'Web Designing Workshop', credits: 4 },
         ],
       },
       {
@@ -244,10 +245,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'DIPIT',
         years: 3,
         subjects: [
-          { code: 'DIT101', name: 'Introduction to Operating Systems', credits: 4 },
-          { code: 'DIT102', name: 'Java Programming Essentials', credits: 4 },
-          { code: 'DIT103', name: 'Database Applications', credits: 4 },
-          { code: 'DIT104', name: 'Cyber Safety & Ethical Practices', credits: 4 },
+          { code: 'DIT401', name: 'Linux System & Server Administration', credits: 4 },
+          { code: 'DIT402', name: 'Java Programming Essentials', credits: 4 },
+          { code: 'DIT403', name: 'Database Applications', credits: 4 },
+          { code: 'DIT404', name: 'Cyber Safety & Ethical Practices', credits: 4 },
         ],
       },
       {
@@ -255,10 +256,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MTCE',
         years: 2,
         subjects: [
-          { code: 'MCE101', name: 'High Performance Computing', credits: 4 },
-          { code: 'MCE102', name: 'Advanced Network Architectures', credits: 4 },
-          { code: 'MCE103', name: 'Cloud Infrastructure Security', credits: 4 },
-          { code: 'MCE104', name: 'Research Methodology & Technical Writing', credits: 4 },
+          { code: 'MCE401', name: 'High Performance Computing', credits: 4 },
+          { code: 'MCE402', name: 'Advanced Network Architectures', credits: 4 },
+          { code: 'MCE403', name: 'Cloud Infrastructure Security', credits: 4 },
+          { code: 'MCE404', name: 'Research Methodology & Technical Writing', credits: 4 },
         ],
       },
       {
@@ -266,16 +267,16 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MTSE',
         years: 2,
         subjects: [
-          { code: 'MSE101', name: 'Advanced Structural Dynamics', credits: 4 },
-          { code: 'MSE102', name: 'Earthquake Resistant Building Design', credits: 4 },
-          { code: 'MSE103', name: 'Finite Element Analysis', credits: 4 },
-          { code: 'MSE104', name: 'Advanced Concrete & Steel Structures', credits: 4 },
+          { code: 'MSE401', name: 'Advanced Structural Dynamics', credits: 4 },
+          { code: 'MSE402', name: 'Earthquake Resistant Building Design', credits: 4 },
+          { code: 'MSE403', name: 'Finite Element Analysis', credits: 4 },
+          { code: 'MSE404', name: 'Advanced Concrete & Steel Structures', credits: 4 },
         ],
       },
     ],
   },
   {
-    name: 'School of Management (LJIMS)',
+    name: 'School of Management & Commerce (LJIMS)',
     code: 'LJIMS',
     programs: [
       {
@@ -283,10 +284,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BBA',
         years: 3,
         subjects: [
-          { code: 'BBA101', name: 'Principles of Management', credits: 4 },
-          { code: 'BBA102', name: 'Financial Accounting & Costing', credits: 4 },
-          { code: 'BBA103', name: 'Business Economics', credits: 4 },
-          { code: 'BBA104', name: 'Marketing Management Essentials', credits: 4 },
+          { code: 'BBA401', name: 'Principles of Management', credits: 4 },
+          { code: 'BBA402', name: 'Financial Accounting & Costing', credits: 4 },
+          { code: 'BBA403', name: 'Business Economics', credits: 4 },
+          { code: 'BBA404', name: 'Marketing Management Essentials', credits: 4 },
         ],
       },
       {
@@ -294,10 +295,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BBASM',
         years: 3,
         subjects: [
-          { code: 'BSM101', name: 'Introduction to Sports Industry', credits: 4 },
-          { code: 'BSM102', name: 'Sports Marketing & Sponsorships', credits: 4 },
-          { code: 'BSM103', name: 'Athlete Management & Sports Law', credits: 4 },
-          { code: 'BSM104', name: 'Sports Facility & Event Operations', credits: 4 },
+          { code: 'BSM401', name: 'Sports Analytics & Performance Management', credits: 4 },
+          { code: 'BSM402', name: 'Sports Marketing & Sponsorships', credits: 4 },
+          { code: 'BSM403', name: 'Athlete Management & Sports Law', credits: 4 },
+          { code: 'BSM404', name: 'Sports Facility & Event Operations', credits: 4 },
         ],
       },
       {
@@ -305,10 +306,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BBAEM',
         years: 3,
         subjects: [
-          { code: 'BEM101', name: 'Event Planning & Concept Design', credits: 4 },
-          { code: 'BEM102', name: 'Event Production & Logistics', credits: 4 },
-          { code: 'BEM103', name: 'Public Relations & Corporate Events', credits: 4 },
-          { code: 'BEM104', name: 'Financial Planning for Events', credits: 4 },
+          { code: 'BEM401', name: 'Event Planning & Concept Design', credits: 4 },
+          { code: 'BEM402', name: 'Event Production & Logistics', credits: 4 },
+          { code: 'BEM403', name: 'Public Relations & Corporate Events', credits: 4 },
+          { code: 'BEM404', name: 'Financial Planning for Events', credits: 4 },
         ],
       },
       {
@@ -316,10 +317,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MBA',
         years: 2,
         subjects: [
-          { code: 'MBA101', name: 'Strategic Leadership & Corporate Governance', credits: 4 },
-          { code: 'MBA102', name: 'Financial Markets & Investment Analysis', credits: 4 },
-          { code: 'MBA103', name: 'Consumer Behavior & Brand Strategy', credits: 4 },
-          { code: 'MBA104', name: 'Business Analytics & Decision Sciences', credits: 4 },
+          { code: 'MBA401', name: 'Strategic Leadership & Corporate Governance', credits: 4 },
+          { code: 'MBA402', name: 'Financial Markets & Investment Analysis', credits: 4 },
+          { code: 'MBA403', name: 'Consumer Behavior & Brand Strategy', credits: 4 },
+          { code: 'MBA404', name: 'Business Analytics & Decision Sciences', credits: 4 },
         ],
       },
       {
@@ -327,10 +328,32 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'IMBA',
         years: 5,
         subjects: [
-          { code: 'IMB101', name: 'Foundations of Organizational Studies', credits: 4 },
-          { code: 'IMB102', name: 'Managerial Accounting', credits: 4 },
-          { code: 'IMB103', name: 'Microeconomics for Executives', credits: 4 },
-          { code: 'IMB104', name: 'Business Communication & Negotiation', credits: 4 },
+          { code: 'IMB401', name: 'Organizational Behavior & Leadership', credits: 4 },
+          { code: 'IMB402', name: 'Managerial Accounting', credits: 4 },
+          { code: 'IMB403', name: 'Microeconomics for Executives', credits: 4 },
+          { code: 'IMB404', name: 'Business Communication & Negotiation', credits: 4 },
+        ],
+      },
+      {
+        name: 'Bachelor of Commerce',
+        code: 'BCOM',
+        years: 3,
+        subjects: [
+          { code: 'BCM401', name: 'Corporate Financial Accounting', credits: 4 },
+          { code: 'BCM402', name: 'Business Law & Mercantile Legislation', credits: 4 },
+          { code: 'BCM403', name: 'Banking Operations & Insurance', credits: 4 },
+          { code: 'BCM404', name: 'Direct & Indirect Taxation', credits: 4 },
+        ],
+      },
+      {
+        name: 'Integrated Professional Accounting',
+        code: 'BCOMPA',
+        years: 4,
+        subjects: [
+          { code: 'IPA401', name: 'Advanced Auditing & Assurance', credits: 4 },
+          { code: 'IPA402', name: 'Corporate Financial Reporting (IFRS)', credits: 4 },
+          { code: 'IPA403', name: 'Cost & Management Accounting', credits: 4 },
+          { code: 'IPA404', name: 'International Taxation Frameworks', credits: 4 },
         ],
       },
     ],
@@ -344,10 +367,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BSCBIO',
         years: 3,
         subjects: [
-          { code: 'BIO101', name: 'Cell Biology & Genetics', credits: 4 },
-          { code: 'BIO102', name: 'Biochemistry & Molecular Biology', credits: 4 },
-          { code: 'BIO103', name: 'Microbiology & Immunology', credits: 4 },
-          { code: 'BIO104', name: 'Bioinstrumentation & Techniques', credits: 4 },
+          { code: 'BIO401', name: 'Cell Biology & Genetics', credits: 4 },
+          { code: 'BIO402', name: 'Biochemistry & Molecular Biology', credits: 4 },
+          { code: 'BIO403', name: 'Microbiology & Immunology', credits: 4 },
+          { code: 'BIO404', name: 'Bioinstrumentation & Techniques', credits: 4 },
         ],
       },
       {
@@ -355,10 +378,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BSCMICRO',
         years: 3,
         subjects: [
-          { code: 'MIC101', name: 'General Microbiology & Microbial Diversity', credits: 4 },
-          { code: 'MIC102', name: 'Microbial Physiology & Metabolism', credits: 4 },
-          { code: 'MIC103', name: 'Environmental & Agricultural Microbiology', credits: 4 },
-          { code: 'MIC104', name: 'Food & Dairy Microbiology', credits: 4 },
+          { code: 'MIC401', name: 'General Microbiology & Microbial Diversity', credits: 4 },
+          { code: 'MIC402', name: 'Microbial Physiology & Metabolism', credits: 4 },
+          { code: 'MIC403', name: 'Environmental & Agricultural Microbiology', credits: 4 },
+          { code: 'MIC404', name: 'Food & Dairy Microbiology', credits: 4 },
         ],
       },
       {
@@ -366,10 +389,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BSCCHEM',
         years: 3,
         subjects: [
-          { code: 'CHM101', name: 'Inorganic Chemistry Principles', credits: 4 },
-          { code: 'CHM102', name: 'Organic Reaction Mechanisms', credits: 4 },
-          { code: 'CHM103', name: 'Physical Chemistry & Thermodynamics', credits: 4 },
-          { code: 'CHM104', name: 'Analytical Chemistry Lab', credits: 4 },
+          { code: 'CHM401', name: 'Inorganic Chemistry Principles', credits: 4 },
+          { code: 'CHM402', name: 'Organic Reaction Mechanisms', credits: 4 },
+          { code: 'CHM403', name: 'Physical Chemistry & Thermodynamics', credits: 4 },
+          { code: 'CHM404', name: 'Analytical Chemistry Lab', credits: 4 },
         ],
       },
       {
@@ -377,10 +400,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MSCBIO',
         years: 2,
         subjects: [
-          { code: 'MBIO101', name: 'Recombinant DNA Technology', credits: 4 },
-          { code: 'MBIO102', name: 'Fermentation & Bioprocess Engineering', credits: 4 },
-          { code: 'MBIO103', name: 'Genomics & Proteomics', credits: 4 },
-          { code: 'MBIO104', name: 'Bioethics, Biosafety & IPR', credits: 4 },
+          { code: 'MBIO401', name: 'Recombinant DNA Technology', credits: 4 },
+          { code: 'MBIO402', name: 'Fermentation & Bioprocess Engineering', credits: 4 },
+          { code: 'MBIO403', name: 'Genomics & Proteomics', credits: 4 },
+          { code: 'MBIO404', name: 'Bioethics, Biosafety & IPR', credits: 4 },
         ],
       },
       {
@@ -388,10 +411,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MSCMICRO',
         years: 2,
         subjects: [
-          { code: 'MMIC101', name: 'Advanced Microbial Genetics', credits: 4 },
-          { code: 'MMIC102', name: 'Medical Microbiology & Virology', credits: 4 },
-          { code: 'MMIC103', name: 'Industrial Microbiology & Bioproducts', credits: 4 },
-          { code: 'MMIC104', name: 'Pharmaceutical Microbiology', credits: 4 },
+          { code: 'MMIC401', name: 'Advanced Microbial Genetics', credits: 4 },
+          { code: 'MMIC402', name: 'Medical Microbiology & Virology', credits: 4 },
+          { code: 'MMIC403', name: 'Industrial Microbiology & Bioproducts', credits: 4 },
+          { code: 'MMIC404', name: 'Pharmaceutical Microbiology', credits: 4 },
         ],
       },
       {
@@ -399,44 +422,16 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MSCCHEM',
         years: 2,
         subjects: [
-          { code: 'MCH101', name: 'Advanced Organic Synthesis', credits: 4 },
-          { code: 'MCH102', name: 'Quantum Chemistry & Spectroscopy', credits: 4 },
-          { code: 'MCH103', name: 'Coordination & Organometallic Chemistry', credits: 4 },
-          { code: 'MCH104', name: 'Polymer & Material Chemistry', credits: 4 },
+          { code: 'MCH401', name: 'Advanced Organic Synthesis', credits: 4 },
+          { code: 'MCH402', name: 'Quantum Chemistry & Spectroscopy', credits: 4 },
+          { code: 'MCH403', name: 'Coordination & Organometallic Chemistry', credits: 4 },
+          { code: 'MCH404', name: 'Polymer & Material Chemistry', credits: 4 },
         ],
       },
     ],
   },
   {
-    name: 'School of Commerce & Professional Education',
-    code: 'LJCPE',
-    programs: [
-      {
-        name: 'Bachelor of Commerce',
-        code: 'BCOM',
-        years: 3,
-        subjects: [
-          { code: 'BCM101', name: 'Corporate Financial Accounting', credits: 4 },
-          { code: 'BCM102', name: 'Business Law & Mercantile Legislation', credits: 4 },
-          { code: 'BCM103', name: 'Banking Operations & Insurance', credits: 4 },
-          { code: 'BCM104', name: 'Direct & Indirect Taxation', credits: 4 },
-        ],
-      },
-      {
-        name: 'Integrated Professional Accounting',
-        code: 'BCOMPA',
-        years: 4,
-        subjects: [
-          { code: 'IPA101', name: 'Advanced Auditing & Assurance', credits: 4 },
-          { code: 'IPA102', name: 'Corporate Financial Reporting (IFRS)', credits: 4 },
-          { code: 'IPA103', name: 'Cost & Management Accounting', credits: 4 },
-          { code: 'IPA104', name: 'International Taxation Frameworks', credits: 4 },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'School of Pharmacy (LJIP)',
+    name: 'School of Pharmacy & Healthcare (LJIP)',
     code: 'LJIP',
     programs: [
       {
@@ -444,10 +439,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BPHARM',
         years: 4,
         subjects: [
-          { code: 'BP101', name: 'Human Anatomy & Physiology', credits: 4 },
-          { code: 'BP102', name: 'Pharmaceutical Analysis', credits: 4 },
-          { code: 'BP103', name: 'Pharmaceutics I', credits: 4 },
-          { code: 'BP104', name: 'Pharmaceutical Inorganic Chemistry', credits: 4 },
+          { code: 'BP401', name: 'Human Anatomy & Physiology', credits: 4 },
+          { code: 'BP402', name: 'Pharmaceutical Analysis', credits: 4 },
+          { code: 'BP403', name: 'Pharmaceutics II (Liquid & Parenterals)', credits: 4 },
+          { code: 'BP404', name: 'Pharmaceutical Inorganic Chemistry', credits: 4 },
         ],
       },
       {
@@ -455,10 +450,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MPCEUT',
         years: 2,
         subjects: [
-          { code: 'MPC101', name: 'Modern Pharmaceutical Analytical Techniques', credits: 4 },
-          { code: 'MPC102', name: 'Drug Delivery Systems & Nanotechnology', credits: 4 },
-          { code: 'MPC103', name: 'Molecular Pharmaceutics', credits: 4 },
-          { code: 'MPC104', name: 'Regulatory Affairs & cGMP Compliance', credits: 4 },
+          { code: 'MPC401', name: 'Modern Pharmaceutical Analytical Techniques', credits: 4 },
+          { code: 'MPC402', name: 'Drug Delivery Systems & Nanotechnology', credits: 4 },
+          { code: 'MPC403', name: 'Molecular Pharmaceutics', credits: 4 },
+          { code: 'MPC404', name: 'Regulatory Affairs & cGMP Compliance', credits: 4 },
         ],
       },
       {
@@ -466,10 +461,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MPCOL',
         years: 2,
         subjects: [
-          { code: 'MPL101', name: 'Advanced Pharmacology & Therapeutics', credits: 4 },
-          { code: 'MPL102', name: 'Pharmacological Screening Methods', credits: 4 },
-          { code: 'MPL103', name: 'Cellular & Molecular Pharmacology', credits: 4 },
-          { code: 'MPL104', name: 'Clinical Research & Pharmacovigilance', credits: 4 },
+          { code: 'MPL401', name: 'Advanced Pharmacology & Therapeutics', credits: 4 },
+          { code: 'MPL402', name: 'Pharmacological Screening Methods', credits: 4 },
+          { code: 'MPL403', name: 'Cellular & Molecular Pharmacology', credits: 4 },
+          { code: 'MPL404', name: 'Clinical Research & Pharmacovigilance', credits: 4 },
         ],
       },
       {
@@ -477,16 +472,49 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MPQA',
         years: 2,
         subjects: [
-          { code: 'MPQ101', name: 'Quality Management Systems (QMS)', credits: 4 },
-          { code: 'MPQ102', name: 'Pharmaceutical Validation & Auditing', credits: 4 },
-          { code: 'MPQ103', name: 'Hazard Analysis & Risk Management', credits: 4 },
-          { code: 'MPQ104', name: 'Analytical Method Validation', credits: 4 },
+          { code: 'MPQ401', name: 'Quality Management Systems (QMS)', credits: 4 },
+          { code: 'MPQ402', name: 'Pharmaceutical Validation & Auditing', credits: 4 },
+          { code: 'MPQ403', name: 'Hazard Analysis & Risk Management', credits: 4 },
+          { code: 'MPQ404', name: 'Analytical Method Validation', credits: 4 },
+        ],
+      },
+      {
+        name: 'Bachelor of Physiotherapy',
+        code: 'BPT',
+        years: 4,
+        subjects: [
+          { code: 'BPT401', name: 'Human Anatomy, Embryology & Histology', credits: 4 },
+          { code: 'BPT402', name: 'Human Physiology & Biochemistry', credits: 4 },
+          { code: 'BPT403', name: 'Exercise Therapy & Kinesiology', credits: 4 },
+          { code: 'BPT404', name: 'Electrotherapy & Biomechanics', credits: 4 },
+        ],
+      },
+      {
+        name: 'Master of Physiotherapy (Orthopedics)',
+        code: 'MPT',
+        years: 2,
+        subjects: [
+          { code: 'MPT401', name: 'Advanced Musculoskeletal Physiotherapy', credits: 4 },
+          { code: 'MPT402', name: 'Sports Rehabilitation & Biomechanics', credits: 4 },
+          { code: 'MPT403', name: 'Evidence-Based Practice & Research', credits: 4 },
+          { code: 'MPT404', name: 'Clinical Reasoning & Differential Diagnosis', credits: 4 },
+        ],
+      },
+      {
+        name: 'B.Sc. Nursing',
+        code: 'BSCNURS',
+        years: 4,
+        subjects: [
+          { code: 'NUR401', name: 'Anatomy, Physiology & Microbiology', credits: 4 },
+          { code: 'NUR402', name: 'Community Health & Clinical Nursing II', credits: 4 },
+          { code: 'NUR403', name: 'Medical-Surgical Nursing', credits: 4 },
+          { code: 'NUR404', name: 'Pharmacology, Pathology & Genetics', credits: 4 },
         ],
       },
     ],
   },
   {
-    name: 'School of Architecture & Planning',
+    name: 'School of Architecture & Design (LJAP)',
     code: 'LJAP',
     programs: [
       {
@@ -494,10 +522,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BARCH',
         years: 5,
         subjects: [
-          { code: 'BAR101', name: 'Architectural Design Studio I', credits: 4 },
-          { code: 'BAR102', name: 'Building Construction & Materials I', credits: 4 },
-          { code: 'BAR103', name: 'History of World & Indian Architecture', credits: 4 },
-          { code: 'BAR104', name: 'Structural Mechanics for Architects', credits: 4 },
+          { code: 'BAR401', name: 'Architectural Design Studio IV', credits: 4 },
+          { code: 'BAR402', name: 'Building Construction & Materials IV', credits: 4 },
+          { code: 'BAR403', name: 'History of World & Indian Architecture', credits: 4 },
+          { code: 'BAR404', name: 'Structural Mechanics for Architects', credits: 4 },
         ],
       },
       {
@@ -505,27 +533,21 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MPLAN',
         years: 2,
         subjects: [
-          { code: 'PLN101', name: 'Urban Land Use Planning & Zoning', credits: 4 },
-          { code: 'PLN102', name: 'Transportation Systems & Smart Mobility', credits: 4 },
-          { code: 'PLN103', name: 'GIS & Spatial Data Analytics', credits: 4 },
-          { code: 'PLN104', name: 'Sustainable Urban Infrastructure', credits: 4 },
+          { code: 'PLN401', name: 'Urban Land Use Planning & Zoning', credits: 4 },
+          { code: 'PLN402', name: 'Transportation Systems & Smart Mobility', credits: 4 },
+          { code: 'PLN403', name: 'GIS & Spatial Data Analytics', credits: 4 },
+          { code: 'PLN404', name: 'Sustainable Urban Infrastructure', credits: 4 },
         ],
       },
-    ],
-  },
-  {
-    name: 'School of Design',
-    code: 'LJDES',
-    programs: [
       {
         name: 'B.Des Visual Communication',
         code: 'BDESVC',
         years: 4,
         subjects: [
-          { code: 'DVC101', name: 'Typography & Layout Design', credits: 4 },
-          { code: 'DVC102', name: 'Brand Identity & Visual Storytelling', credits: 4 },
-          { code: 'DVC103', name: 'Digital Illustration & Media', credits: 4 },
-          { code: 'DVC104', name: 'Motion Graphics & Interaction', credits: 4 },
+          { code: 'DVC401', name: 'Typography & Layout Design', credits: 4 },
+          { code: 'DVC402', name: 'Brand Identity & Visual Storytelling', credits: 4 },
+          { code: 'DVC403', name: 'Digital Illustration & Media', credits: 4 },
+          { code: 'DVC404', name: 'Motion Graphics & Interaction', credits: 4 },
         ],
       },
       {
@@ -533,10 +555,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BDESPD',
         years: 4,
         subjects: [
-          { code: 'DPD101', name: 'Design Thinking & Human Factors', credits: 4 },
-          { code: 'DPD102', name: 'Materials, Prototyping & 3D Modeling', credits: 4 },
-          { code: 'DPD103', name: 'Manufacturing Processes for Designers', credits: 4 },
-          { code: 'DPD104', name: 'Sustainable Product Innovation', credits: 4 },
+          { code: 'DPD401', name: 'Design Thinking & Human Factors', credits: 4 },
+          { code: 'DPD402', name: 'Materials, Prototyping & 3D Modeling', credits: 4 },
+          { code: 'DPD403', name: 'Manufacturing Processes for Designers', credits: 4 },
+          { code: 'DPD404', name: 'Sustainable Product Innovation', credits: 4 },
         ],
       },
       {
@@ -544,16 +566,16 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BDESID',
         years: 4,
         subjects: [
-          { code: 'DID101', name: 'Spatial Planning & Ergonomics', credits: 4 },
-          { code: 'DID102', name: 'Interior Materials, Finishes & Textures', credits: 4 },
-          { code: 'DID103', name: 'Lighting, Acoustics & Services', credits: 4 },
-          { code: 'DID104', name: 'CAD & 3D Architectural Visualization', credits: 4 },
+          { code: 'DID401', name: 'Spatial Planning & Ergonomics', credits: 4 },
+          { code: 'DID402', name: 'Interior Materials, Finishes & Textures', credits: 4 },
+          { code: 'DID403', name: 'Lighting, Acoustics & Services', credits: 4 },
+          { code: 'DID404', name: 'CAD & 3D Architectural Visualization', credits: 4 },
         ],
       },
     ],
   },
   {
-    name: 'School of Law',
+    name: 'School of Law (LJLAW)',
     code: 'LJLAW',
     programs: [
       {
@@ -561,10 +583,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BBALLB',
         years: 5,
         subjects: [
-          { code: 'LLB101', name: 'Constitutional Law of India', credits: 4 },
-          { code: 'LLB102', name: 'Law of Contracts & Specific Relief', credits: 4 },
-          { code: 'LLB103', name: 'Law of Torts & Consumer Protection', credits: 4 },
-          { code: 'LLB104', name: 'Corporate & Commercial Law', credits: 4 },
+          { code: 'LLB401', name: 'Constitutional Law of India', credits: 4 },
+          { code: 'LLB402', name: 'Law of Contracts & Specific Relief', credits: 4 },
+          { code: 'LLB403', name: 'Law of Torts & Consumer Protection', credits: 4 },
+          { code: 'LLB404', name: 'Corporate & Commercial Law', credits: 4 },
         ],
       },
       {
@@ -572,10 +594,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'LLB',
         years: 3,
         subjects: [
-          { code: 'LAW101', name: 'Jurisprudence & Legal Theory', credits: 4 },
-          { code: 'LAW102', name: 'Indian Penal Code & Criminal Law', credits: 4 },
-          { code: 'LAW103', name: 'Civil Procedure Code & Limitation', credits: 4 },
-          { code: 'LAW104', name: 'Evidence Law & Forensic Science', credits: 4 },
+          { code: 'LAW401', name: 'Jurisprudence & Legal Theory', credits: 4 },
+          { code: 'LAW402', name: 'Indian Penal Code & Criminal Law', credits: 4 },
+          { code: 'LAW403', name: 'Civil Procedure Code & Limitation', credits: 4 },
+          { code: 'LAW404', name: 'Evidence Law & Forensic Science', credits: 4 },
         ],
       },
     ],
@@ -589,10 +611,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'BAMMC',
         years: 3,
         subjects: [
-          { code: 'MMC101', name: 'Print & Digital Journalism', credits: 4 },
-          { code: 'MMC102', name: 'Television & Audio Production', credits: 4 },
-          { code: 'MMC103', name: 'Advertising & Brand Communications', credits: 4 },
-          { code: 'MMC104', name: 'Media Ethics, Laws & Regulations', credits: 4 },
+          { code: 'MMC401', name: 'Print & Digital Journalism', credits: 4 },
+          { code: 'MMC402', name: 'Television & Audio Production', credits: 4 },
+          { code: 'MMC403', name: 'Advertising & Brand Communications', credits: 4 },
+          { code: 'MMC404', name: 'Media Ethics, Laws & Regulations', credits: 4 },
         ],
       },
       {
@@ -600,49 +622,10 @@ const LJ_DEPARTMENTS: DepartmentDef[] = [
         code: 'MAMC',
         years: 2,
         subjects: [
-          { code: 'MAC101', name: 'Advanced Communication Theories', credits: 4 },
-          { code: 'MAC102', name: 'Digital Media Strategy & Analytics', credits: 4 },
-          { code: 'MAC103', name: 'Documentary Filmmaking Workshop', credits: 4 },
-          { code: 'MAC104', name: 'Crisis Communication & Public Affairs', credits: 4 },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'School of Healthcare & Physiotherapy',
-    code: 'LJHCP',
-    programs: [
-      {
-        name: 'Bachelor of Physiotherapy',
-        code: 'BPT',
-        years: 4,
-        subjects: [
-          { code: 'BPT101', name: 'Human Anatomy, Embryology & Histology', credits: 4 },
-          { code: 'BPT102', name: 'Human Physiology & Biochemistry', credits: 4 },
-          { code: 'BPT103', name: 'Exercise Therapy & Kinesiology', credits: 4 },
-          { code: 'BPT104', name: 'Electrotherapy & Biomechanics', credits: 4 },
-        ],
-      },
-      {
-        name: 'Master of Physiotherapy (Orthopedics)',
-        code: 'MPT',
-        years: 2,
-        subjects: [
-          { code: 'MPT101', name: 'Advanced Musculoskeletal Physiotherapy', credits: 4 },
-          { code: 'MPT102', name: 'Sports Rehabilitation & Biomechanics', credits: 4 },
-          { code: 'MPT103', name: 'Evidence-Based Practice & Research', credits: 4 },
-          { code: 'MPT104', name: 'Clinical Reasoning & Differential Diagnosis', credits: 4 },
-        ],
-      },
-      {
-        name: 'B.Sc. Nursing',
-        code: 'BSCNURS',
-        years: 4,
-        subjects: [
-          { code: 'NUR101', name: 'Anatomy, Physiology & Microbiology', credits: 4 },
-          { code: 'NUR102', name: 'Foundations of Nursing & Clinical Care', credits: 4 },
-          { code: 'NUR103', name: 'Medical-Surgical Nursing', credits: 4 },
-          { code: 'NUR104', name: 'Pharmacology, Pathology & Genetics', credits: 4 },
+          { code: 'MAC401', name: 'Advanced Communication Theories', credits: 4 },
+          { code: 'MAC402', name: 'Digital Media Strategy & Analytics', credits: 4 },
+          { code: 'MAC403', name: 'Documentary Filmmaking Workshop', credits: 4 },
+          { code: 'MAC404', name: 'Crisis Communication & Public Affairs', credits: 4 },
         ],
       },
     ],
@@ -659,6 +642,9 @@ const FIRST_NAMES = [
   'Varun', 'Meera', 'Karan', 'Diya', 'Yash', 'Bhavya', 'Harsh', 'Kruti',
   'Parth', 'Kavya', 'Pranav', 'Jhanvi', 'Kunal', 'Aayushi', 'Tirth', 'Dhruv',
   'Manav', 'Khushi', 'Nikhil', 'Shreya', 'Chirag', 'Hetvi', 'Keval', 'Mansi',
+  'Vansh', 'Nidhi', 'Smit', 'Krupa', 'Mihir', 'Disha', 'Utsav', 'Kinjal',
+  'Sagar', 'Zeel', 'Nisarg', 'Hiral', 'Jay', 'Bhumi', 'Maulik', 'Palak',
+  'Neel', 'Sachi', 'Yuvraj', 'Prachi',
 ]
 
 const LAST_NAMES = [
@@ -666,118 +652,166 @@ const LAST_NAMES = [
   'Trivedi', 'Dave', 'Rao', 'Kulkarni', 'Nair', 'Gupta', 'Singh', 'Bhatt',
   'Parekh', 'Choudhary', 'Jha', 'Reddy', 'Pillai', 'Vora', 'Solanki', 'Chauhan',
   'Sheth', 'Gajjar', 'Panchal', 'Doshi', 'Pandya', 'Soni', 'Modi', 'Raval',
+  'Thakkar', 'Bhatia', 'Kothari', 'Kapoor', 'Malhotra', 'Saxena', 'Choksi', 'Amin',
+  'Zaveri', 'Vaghela',
 ]
 
 interface GradeTierConfig {
-  cgpa: number
-  sgpa: number
   attendance: number
-  status: 'active' | 'suspended'
+  status: 'active' | 'graduated' | 'suspended'
   subScores: { internal: number; mid: number; end: number; grace?: number }[]
 }
 
-function getTierConfig(tierIndex: number): GradeTierConfig {
-  // Tier 1: Rank 1 - Topper (Dean's Honor Roll)
+function getTierConfig(tierIndex: number, progIdx: number): GradeTierConfig {
+  // Tier 1: Rank 1 - Topper per Program (distinct global #1..#50 toppers with no ties)
   if (tierIndex === 0) {
+    if (progIdx === 1) {
+      // #1 Gold Medalist: 379/400 = 94.8%, SGPA 10.00 -> CGPA 9.86
+      return {
+        attendance: 98,
+        status: 'active',
+        subScores: [
+          { internal: 29, mid: 19, end: 48 }, // 96 -> O
+          { internal: 29, mid: 19, end: 47 }, // 95 -> O
+          { internal: 29, mid: 19, end: 47 }, // 95 -> O
+          { internal: 28, mid: 19, end: 46 }, // 93 -> O
+        ],
+      }
+    }
+    if (progIdx === 2) {
+      // #2 Silver Medalist: 374/400 = 93.5%, SGPA 10.00 -> CGPA 9.82
+      return {
+        attendance: 97,
+        status: 'active',
+        subScores: [
+          { internal: 29, mid: 19, end: 47 }, // 95 -> O
+          { internal: 29, mid: 19, end: 46 }, // 94 -> O
+          { internal: 28, mid: 19, end: 46 }, // 93 -> O
+          { internal: 28, mid: 18, end: 46 }, // 92 -> O
+        ],
+      }
+    }
+    if (progIdx === 3) {
+      // #3 Bronze Medalist: 369/400 = 92.3%, SGPA 9.75 -> CGPA 9.61
+      return {
+        attendance: 96,
+        status: 'active',
+        subScores: [
+          { internal: 29, mid: 19, end: 47 }, // 95 -> O
+          { internal: 28, mid: 19, end: 47 }, // 94 -> O
+          { internal: 28, mid: 18, end: 45 }, // 91 -> O
+          { internal: 27, mid: 17, end: 45 }, // 89 -> A+
+        ],
+      }
+    }
+    // Programs 4..50 toppers: monotonic descending scores so each rank is distinct
+    const step = progIdx - 4 // 0..46
+    const targetTotal = Math.max(322, 366 - step) // 366 (91.5%) down to 322 (80.5%)
+    const base = Math.floor(targetTotal / 4)
+    const rem = targetTotal % 4
+    const makeSub = (bonus: number, delta: number) => {
+      const t = Math.min(97, Math.max(76, base + bonus + delta))
+      const internal = Math.min(30, Math.round(t * 0.3))
+      const mid = Math.min(20, Math.round(t * 0.2))
+      const end = t - internal - mid
+      return { internal, mid, end }
+    }
     return {
-      cgpa: 9.85,
-      sgpa: 9.80,
-      attendance: 95,
+      attendance: 92 + ((progIdx * 3) % 6), // 92..97%
       status: 'active',
       subScores: [
-        { internal: 29, mid: 19, end: 48 }, // 96 -> O
-        { internal: 28, mid: 20, end: 47 }, // 95 -> O
-        { internal: 29, mid: 19, end: 46 }, // 94 -> O
-        { internal: 28, mid: 18, end: 45 }, // 91 -> O
+        makeSub(rem > 0 ? 1 : 0, 3),
+        makeSub(rem > 1 ? 1 : 0, 1),
+        makeSub(rem > 2 ? 1 : 0, -1),
+        makeSub(0, -3),
       ],
     }
   }
 
-  // Tier 2: Rank 2-4 - High Achievers
+  // Tier 2: Rank 2-4 - High Achievers (varied across programs)
   if (tierIndex >= 1 && tierIndex <= 3) {
-    const offsets = [
-      { cgpa: 9.25, sgpa: 9.30, end: 43 },
-      { cgpa: 8.95, sgpa: 9.00, end: 41 },
-      { cgpa: 8.65, sgpa: 8.75, end: 39 },
-    ]
-    const off = offsets[tierIndex - 1]
+    const baseEnds = [42, 39, 37]
+    const shift = progIdx % 3
+    const endBase = baseEnds[tierIndex - 1] - shift
     return {
-      cgpa: off.cgpa,
-      sgpa: off.sgpa,
-      attendance: 90,
+      attendance: 86 + ((progIdx + tierIndex * 2) % 9), // 86..94%
       status: 'active',
       subScores: [
-        { internal: 27, mid: 18, end: off.end },
-        { internal: 26, mid: 17, end: off.end - 1 },
-        { internal: 25, mid: 17, end: off.end - 2 },
-        { internal: 26, mid: 16, end: off.end },
+        { internal: 27 - (shift % 2), mid: 18, end: endBase },
+        { internal: 26, mid: 17 - (progIdx % 2), end: endBase - 1 },
+        { internal: 25 + (tierIndex === 1 ? 1 : 0), mid: 17, end: endBase - 2 },
+        { internal: 25, mid: 16, end: endBase },
       ],
     }
   }
 
-  // Tier 3: Rank 5-11 - Average Performers
+  // Tier 3: Rank 5-11 - Solid Average Performers (68% - 91% varied attendance & marks)
   if (tierIndex >= 4 && tierIndex <= 10) {
-    const cgpaStep = 8.10 - (tierIndex - 4) * 0.22
-    const baseEnd = 36 - (tierIndex - 4) * 1
+    const baseEnd = 36 - (tierIndex - 4) * 1 + ((progIdx + tierIndex) % 3) - 1
+    const intBump = (progIdx * 3 + tierIndex) % 4
     return {
-      cgpa: Math.round(cgpaStep * 100) / 100,
-      sgpa: Math.round((cgpaStep + 0.1) * 100) / 100,
-      attendance: 82,
+      attendance: 75 + ((progIdx * 5 + tierIndex * 3) % 18), // 75..92%
       status: 'active',
       subScores: [
-        { internal: 22, mid: 15, end: baseEnd },
-        { internal: 21, mid: 14, end: baseEnd - 1 },
-        { internal: 23, mid: 15, end: baseEnd + 1 },
-        { internal: 20, mid: 14, end: baseEnd },
+        { internal: 20 + intBump, mid: 14 + (progIdx % 2), end: baseEnd },
+        { internal: 20 + ((intBump + 1) % 3), mid: 13 + (tierIndex % 3), end: baseEnd - 1 },
+        { internal: 21 + (progIdx % 3), mid: 14, end: baseEnd + 1 },
+        { internal: 19 + intBump, mid: 13, end: baseEnd },
       ],
     }
   }
 
   // Tier 4: Rank 12-13 - Marginal / Borderline with Grace Marks
   if (tierIndex >= 11 && tierIndex <= 12) {
-    const is12 = tierIndex === 11
+    const delta = progIdx % 3
     return {
-      cgpa: is12 ? 5.50 : 5.25,
-      sgpa: is12 ? 5.45 : 5.20,
-      attendance: 76,
+      attendance: 72 + ((progIdx + tierIndex) % 8), // 72..79%
       status: 'active',
       subScores: [
-        { internal: 15, mid: 10, end: 25 }, // 50 -> B
-        { internal: 14, mid: 9, end: 23 },  // 46 -> C
-        { internal: 14, mid: 10, end: 21 }, // 45 -> C
-        { internal: 12, mid: 8, end: 17, grace: 3 }, // 37 + 3 grace = 40 -> Passed with Grace!
+        { internal: 15 + (delta % 2), mid: 10, end: 25 + delta }, // 50-53 -> B
+        { internal: 14, mid: 9 + (delta % 2), end: 23 }, // 46-47 -> C
+        { internal: 14 + delta, mid: 10, end: 21 }, // 45-47 -> C
+        { internal: 12, mid: 8, end: 17 + (tierIndex === 11 ? 1 : 0), grace: tierIndex === 11 ? 2 : 3 }, // Passed with Grace
       ],
     }
   }
 
-  // Tier 5: Rank 14-15 - ATKT / Risk Cases
+  // Tier 5a: Rank 14 - Active ATKT (1 Backlog, 68-74% attendance)
   if (tierIndex === 13) {
-    // 1 Backlog
     return {
-      cgpa: 4.60,
-      sgpa: 4.50,
-      attendance: 70,
+      attendance: 68 + (progIdx % 7), // 68..74%
       status: 'active',
       subScores: [
-        { internal: 10, mid: 6, end: 16 }, // 32 -> Failed (Active ATKT)
-        { internal: 16, mid: 11, end: 25 }, // 52 -> B
-        { internal: 15, mid: 10, end: 24 }, // 49 -> C
+        { internal: 10, mid: 6, end: 16 + (progIdx % 3) }, // 32-34 -> Failed (ATKT)
+        { internal: 16 + (progIdx % 3), mid: 11, end: 25 }, // 52-54 -> B
+        { internal: 15, mid: 10, end: 24 + (progIdx % 3) }, // 49-51 -> C/B
         { internal: 14, mid: 10, end: 22 }, // 46 -> C
       ],
     }
   }
 
-  // Rank 15 (tierIndex 14) - 2 Backlogs
+  // Tier 5b: Rank 15 - 25 Graduated + 25 Suspended/Inactive (total 50 non-active)
+  if (progIdx % 2 === 1) {
+    return {
+      attendance: 86 + (progIdx % 9), // 86..94%
+      status: 'graduated',
+      subScores: [
+        { internal: 21 + (progIdx % 3), mid: 14, end: 33 },
+        { internal: 20, mid: 13 + (progIdx % 3), end: 31 },
+        { internal: 22, mid: 14, end: 32 },
+        { internal: 19 + (progIdx % 3), mid: 13, end: 30 },
+      ],
+    }
+  }
+
   return {
-    cgpa: 4.10,
-    sgpa: 3.75,
-    attendance: 62,
+    attendance: 60 + (progIdx % 5), // 60..64% (<65% detention)
     status: 'suspended',
     subScores: [
-      { internal: 9, mid: 5, end: 14 }, // 28 -> Failed (Active ATKT)
-      { internal: 10, mid: 6, end: 15 }, // 31 -> Failed (Active ATKT)
+      { internal: 9, mid: 5, end: 14 }, // 28 -> Failed
+      { internal: 10, mid: 6, end: 15 }, // 31 -> Failed
       { internal: 15, mid: 10, end: 23 }, // 48 -> C
-      { internal: 14, mid: 9, end: 22 },  // 45 -> C
+      { internal: 14, mid: 9, end: 22 }, // 45 -> C
     ],
   }
 }
@@ -800,6 +834,7 @@ async function cleanDatabase() {
   logger.info('Purging existing records in foreign-key safe order...')
   await prisma.simulationBreakdownItem.deleteMany()
   await prisma.simulationResult.deleteMany()
+  await prisma.aiMessage.deleteMany()
   await prisma.auditLog.deleteMany()
   await prisma.notification.deleteMany()
   await prisma.report.deleteMany()
@@ -807,6 +842,7 @@ async function cleanDatabase() {
   await prisma.regulationVersion.deleteMany()
   await prisma.rule.deleteMany()
   await prisma.regulation.deleteMany()
+  await prisma.facultyAllocation.deleteMany()
   await prisma.subject.deleteMany()
   await prisma.semester.deleteMany()
   await prisma.student.deleteMany()
@@ -864,10 +900,40 @@ async function main() {
   let totalProgramsCreated = 0
   let totalStudentsCreated = 0
   const gradebookMarksAccumulator: Record<string, unknown> = {}
+  const usedStudentNames = new Set<string>()
+  const simulationSeeds: {
+    studentId: string
+    studentName: string
+    regulationId: string
+    outcome: 'eligible' | 'eligible_with_conditions' | 'not_eligible'
+    ranAt: Date
+  }[] = []
 
   let globalProgIndex = 0
 
+  const deptLeadership: Record<string, { hodName: string; facultyName: string }> = {
+    LJICA: { hodName: 'Dr. Rohan Mehta', facultyName: 'Prof. Sneha Joshi' },
+    LJIET: { hodName: 'Dr. Ishita Desai', facultyName: 'Prof. Siddharth Rao' },
+    LJIMS: { hodName: 'Dr. Bhavya Vora', facultyName: 'Prof. Kavya Parekh' },
+    LJSAS: { hodName: 'Dr. Kunal Pandya', facultyName: 'Prof. Aayushi Soni' },
+    LJIP: { hodName: 'Dr. Rajesh Nair', facultyName: 'Prof. Pooja Shah' },
+    LJAP: { hodName: 'Dr. Nidhi Vaghela', facultyName: 'Prof. Maulik Bhatt' },
+    LJLAW: { hodName: 'Dr. Priya Kulkarni', facultyName: 'Prof. Arjun Singh' },
+    LJIMC: { hodName: 'Dr. Harsh Trivedi', facultyName: 'Prof. Tanvi Dave' },
+  }
+
+  const getInitials = (fullName: string) => {
+    const parts = fullName
+      .trim()
+      .split(/\s+/)
+      .filter((p) => !['dr.', 'prof.', 'mr.', 'ms.'].includes(p.toLowerCase()))
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+  }
+
+  let deptIdx = 0
   for (const deptDef of LJ_DEPARTMENTS) {
+    deptIdx++
     // 2. Create Department
     const dept = await prisma.department.create({
       data: {
@@ -876,26 +942,33 @@ async function main() {
       },
     })
 
-    // Create HOD & Faculty for each department
+    const leadership = deptLeadership[deptDef.code] ?? {
+      hodName: `Dr. ${FIRST_NAMES[deptIdx + 2]} ${LAST_NAMES[deptIdx + 4]}`,
+      facultyName: `Prof. ${FIRST_NAMES[deptIdx + 8]} ${LAST_NAMES[deptIdx + 10]}`,
+    }
+
+    // Create HOD & Faculty for each department with real 2-letter initials & realistic activity times
     const hodUser = await prisma.user.create({
       data: {
-        name: `Dr. ${FIRST_NAMES[globalProgIndex % FIRST_NAMES.length]} ${LAST_NAMES[globalProgIndex % LAST_NAMES.length]}`,
+        name: leadership.hodName,
         email: `hod.${deptDef.code.toLowerCase()}@ljku.edu.in`,
         passwordHash,
         role: 'hod',
         departmentId: dept.id,
-        avatarInitials: deptDef.code.slice(0, 2),
+        avatarInitials: getInitials(leadership.hodName),
+        updatedAt: new Date(Date.now() - deptIdx * 7 * 60 * 1000),
       },
     })
 
     const facultyUser = await prisma.user.create({
       data: {
-        name: `Prof. ${FIRST_NAMES[(globalProgIndex + 3) % FIRST_NAMES.length]} ${LAST_NAMES[(globalProgIndex + 3) % LAST_NAMES.length]}`,
+        name: leadership.facultyName,
         email: `faculty.${deptDef.code.toLowerCase()}@ljku.edu.in`,
         passwordHash,
         role: 'faculty',
         departmentId: dept.id,
-        avatarInitials: deptDef.code.slice(0, 2),
+        avatarInitials: getInitials(leadership.facultyName),
+        updatedAt: new Date(Date.now() - (deptIdx * 13 + 4) * 60 * 1000),
       },
     })
 
@@ -1008,14 +1081,38 @@ async function main() {
         },
       })
 
-      // 7. Generate Exactly 15 Students per Program
+      // 7. Generate Exactly 15 Unique Students per Program (750 Total)
       for (let sIdx = 0; sIdx < 15; sIdx++) {
-        const tier = getTierConfig(sIdx)
-        const fn = FIRST_NAMES[(globalProgIndex * 5 + sIdx * 3) % FIRST_NAMES.length]
-        const ln = LAST_NAMES[(globalProgIndex * 7 + sIdx * 2) % LAST_NAMES.length]
-        const studentName = `${fn} ${ln}`
+        const tier = getTierConfig(sIdx, globalProgIndex)
+
+        // Pick a strictly unique Indian name across all 750 students
+        let fn: string
+        let ln: string
+        let studentName: string
+        let offset = 0
+        do {
+          const idx = (globalProgIndex * 17 + sIdx * 13 + offset)
+          fn = FIRST_NAMES[idx % FIRST_NAMES.length]
+          ln = LAST_NAMES[(Math.floor(idx / FIRST_NAMES.length) * 7 + globalProgIndex * 5 + sIdx * 11 + offset) % LAST_NAMES.length]
+          studentName = `${fn} ${ln}`
+          offset++
+        } while (usedStudentNames.has(studentName))
+        usedStudentNames.add(studentName)
+
         const studentRoll = `2024${progDef.code}${String(sIdx + 1).padStart(3, '0')}`
         const studentEmail = `${fn.toLowerCase()}.${ln.toLowerCase()}.${progDef.code.toLowerCase()}@ljku.edu.in`
+
+        // Compute realistic cumulative CGPA & total marks from tier subject scores
+        const subjectMarkEntries = subjects.map((sub, subIdx) => {
+          const sc = tier.subScores[subIdx] || { internal: 20, mid: 14, end: 32 }
+          const totalMarks = sc.internal + sc.mid + sc.end + (sc.grace || 0)
+          const { grade, gradePoints } = calculateGrade(totalMarks)
+          return { sub, sc, totalMarks, grade, gradePoints }
+        })
+        const totalMarksSum = subjectMarkEntries.reduce((acc, item) => acc + item.totalMarks, 0)
+        const sgpaVal = calculateSgpa(subjectMarkEntries.map((item) => ({ credits: item.sub.credits, gradePoints: item.gradePoints })))
+        const pctVal = calculatePercentage(totalMarksSum, subjectMarkEntries.length * 100)
+        const computedCgpa = calculateCumulativeCgpa(sgpaVal, pctVal)
 
         // Connect user login for the primary student (student 1 of BCA and BTCE)
         let studentUserId: string | undefined = undefined
@@ -1041,7 +1138,7 @@ async function main() {
             year: 2,
             division: 'Div A',
             status: tier.status,
-            gpa: tier.cgpa,
+            gpa: computedCgpa,
             attendance: tier.attendance,
             enrollDate: new Date('2022-08-15'),
             userId: studentUserId,
@@ -1049,12 +1146,25 @@ async function main() {
         })
         totalStudentsCreated++
 
+        // Collect 1 eligibility evaluation record per student distributed over last 30 days
+        const dayOffset = (totalStudentsCreated - 1) % 30
+        const ranAt = new Date(Date.now() - dayOffset * 24 * 60 * 60 * 1000 - ((totalStudentsCreated * 7) % 12) * 3600 * 1000)
+        const simOutcome: 'eligible' | 'eligible_with_conditions' | 'not_eligible' =
+          tier.status === 'suspended'
+            ? 'not_eligible'
+            : tier.attendance < 75 || sIdx >= 11
+              ? 'eligible_with_conditions'
+              : 'eligible'
+        simulationSeeds.push({
+          studentId: student.id,
+          studentName: student.name,
+          regulationId: reg.id,
+          outcome: simOutcome,
+          ranAt,
+        })
+
         // Save detailed marks in gradebookAccumulator for all subjects
-        for (let subIdx = 0; subIdx < subjects.length; subIdx++) {
-          const sub = subjects[subIdx]
-          const sc = tier.subScores[subIdx] || { internal: 20, mid: 14, end: 32 }
-          const totalMarks = sc.internal + sc.mid + sc.end + (sc.grace || 0)
-          const { grade, gradePoints } = calculateGrade(totalMarks)
+        for (const { sub, sc, totalMarks, grade, gradePoints } of subjectMarkEntries) {
           const status = sc.grace ? 'passed_with_grace' : totalMarks >= 40 ? 'passed' : 'failed'
 
           const entry = {
@@ -1091,8 +1201,39 @@ async function main() {
   }
   const marksFilePath = path.join(dataDir, 'gradebook_marks.json')
   fs.writeFileSync(marksFilePath, JSON.stringify(gradebookMarksAccumulator, null, 2), 'utf-8')
+  const submissionsFilePath = path.join(dataDir, 'gradebook_submissions.json')
+  fs.writeFileSync(submissionsFilePath, JSON.stringify({}, null, 2), 'utf-8')
 
-  // 9. Create Notifications
+  // Precompute realistic 30-day bucket offsets summing to 750 (14-35 checks/day)
+  const dailyBuckets = [
+    18, 22, 26, 24, 29, 16, 15,
+    25, 28, 31, 27, 30, 17, 14,
+    24, 28, 34, 32, 29, 18, 15,
+    26, 31, 35, 33, 28, 19, 16,
+    28, 32,
+  ] // sum = 750
+  const simDayOffsets: number[] = []
+  dailyBuckets.forEach((cnt, dayIdx) => {
+    for (let i = 0; i < cnt; i++) simDayOffsets.push(29 - dayIdx)
+  })
+
+  // 9. Seed 750 Cohort Eligibility Check Records (30-Day Activity Trend)
+  await prisma.simulationResult.createMany({
+    data: simulationSeeds.map((sim, idx) => {
+      const dayOffset = simDayOffsets[idx] ?? idx % 30
+      const ranAt = new Date(Date.now() - dayOffset * 24 * 60 * 60 * 1000 - ((idx * 5) % 10) * 3600 * 1000)
+      return {
+        studentId: sim.studentId,
+        studentName: sim.studentName,
+        regulationId: sim.regulationId,
+        ranById: superAdmin.id,
+        outcome: sim.outcome,
+        ranAt,
+      }
+    }),
+  })
+
+  // 10. Create Notifications
   await prisma.notification.createMany({
     data: [
       {

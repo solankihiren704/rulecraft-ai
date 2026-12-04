@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import ExcelJS from 'exceljs'
 import { prisma } from '@/config/prisma'
 import { ApiError } from '@/middleware/errorHandler'
-import { calculateSgpa } from '@/utils/math'
+import { calculateSgpa, calculatePercentage, calculateCumulativeCgpa } from '@/utils/math'
 import { invalidateRankingsCache } from './results.ranks.cache'
 import type { Role } from '@/types'
 
@@ -430,12 +430,15 @@ export async function syncStudentGpasFromGradebook(studentIds: string[]): Promis
     const evaluated = Array.from(bySub.values())
     if (evaluated.length === 0) continue
 
-    const newGpa = calculateSgpa(
+    const newSgpa = calculateSgpa(
       evaluated.map((e) => ({
         credits: creditByCode.get(e.subjectCode.toUpperCase()) ?? 4,
         gradePoints: e.gradePoints,
       })),
     )
+    const totalObtained = evaluated.reduce((sum, e) => sum + e.totalMarks, 0)
+    const pct = calculatePercentage(totalObtained, evaluated.length * 100)
+    const newGpa = calculateCumulativeCgpa(newSgpa, pct)
 
     if (Math.abs(newGpa - stu.gpa) > 0.001) {
       await prisma.student.update({
@@ -520,6 +523,7 @@ export async function getGradebookMatrix(
       divisions: ['Div A'],
       selectedDivision: 'all',
       assignedFaculty: null,
+      selectedRegulation: null,
       submissionStatus: 'pending' as DivisionSubmissionStatus,
       subjectSummary: {
         appearedCount: 0,
@@ -680,6 +684,17 @@ export async function getGradebookMatrix(
       ? 'draft'
       : 'pending'
 
+  const activeReg = await prisma.regulation.findFirst({
+    where: { programId: selectedProgram.id, status: 'published' },
+    select: { id: true, code: true, name: true },
+    orderBy: { effectiveDate: 'desc' },
+  })
+  const selectedRegulation = activeReg ?? {
+    id: '',
+    code: `REG-${selectedProgram.department.code}-2024`,
+    name: `${selectedProgram.name} Academic Regulations`,
+  }
+
   return {
     departments,
     selectedDepartment: {
@@ -699,6 +714,7 @@ export async function getGradebookMatrix(
     divisions,
     selectedDivision,
     assignedFaculty,
+    selectedRegulation,
     submissionStatus,
     subjectSummary,
     selectedProgram: {

@@ -14,7 +14,7 @@ import {
   MoreHorizontal,
   Sparkles,
 } from 'lucide-react'
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useToast } from '@/contexts/ToastContext'
 import EmptyState from '@/components/ui/EmptyState'
 import * as dashboardApi from '@/api/dashboard'
@@ -102,8 +102,13 @@ function buildKpis(summary: DashboardSummary): KpiTile[] {
   }
 
   return [
-    { label: 'Active students', value: summary.students.active, detail: `${summary.students.total} total`, kind: 'students' },
-    { label: 'Eligibility checks', value: summary.simulations.total, detail: 'all time', kind: 'checks' },
+    {
+      label: 'Active students',
+      value: summary.students.active,
+      detail: `${summary.students.total} total (${summary.students.total - summary.students.active} graduated/inactive)`,
+      kind: 'students',
+    },
+    { label: 'Eligibility checks', value: summary.simulations.total, detail: 'last 30 days cohort', kind: 'checks' },
     { label: 'Rules', value: summary.rules.total, detail: `${summary.rules.active} active`, kind: 'rules' },
     { label: 'Regulations', value: summary.regulations.total, detail: `${publishedCount} published`, kind: 'regulations' },
   ]
@@ -282,20 +287,17 @@ export default function DashboardPage() {
           ) : (
             <div className="h-[240px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ left: 0, right: 0, top: 10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="checksFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22c55e" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                <BarChart data={chartData} margin={{ left: -12, right: 6, top: 10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval={4} />
+                  <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip
+                    cursor={{ fill: '#f8fafc' }}
                     contentStyle={{ border: '1px solid #e2e8f0', fontSize: 12, borderRadius: 8 }}
-                    formatter={(value) => [Number(value).toLocaleString(), 'Checks']}
+                    formatter={(value) => [Number(value).toLocaleString(), 'Eligibility Checks']}
                   />
-                  <Area type="monotone" dataKey="checks" stroke="#16a34a" strokeWidth={2} fill="url(#checksFill)" />
-                </AreaChart>
+                  <Bar dataKey="checks" fill="#4f46e5" radius={[4, 4, 0, 0]} maxBarSize={18} />
+                </BarChart>
               </ResponsiveContainer>
             </div>
           )}

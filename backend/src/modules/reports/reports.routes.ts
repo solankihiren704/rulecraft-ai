@@ -46,17 +46,22 @@ reportsRouter.get('/analytics/faculty', view, async (req: Request, res: Response
 
 reportsRouter.get('/analytics/export', view, async (req: Request, res: Response) => {
   const type = req.query.type === 'faculty' ? 'faculty' : 'subjects'
-  const { csv, filename } = await analytics.exportAnalyticsCsv(
-    type,
-    {
-      departmentId: req.query.departmentId as string | undefined,
-      programId: req.query.programId as string | undefined,
-      semesterId: req.query.semesterId as string | undefined,
-      semesterName: req.query.semesterName as string | undefined,
-      division: req.query.division as string | undefined,
-    },
-    { id: req.user!.id, role: req.user!.role, departmentId: req.user!.departmentId },
-  )
+  const format = req.query.format === 'pdf' ? 'pdf' : 'csv'
+  const filters = {
+    departmentId: req.query.departmentId as string | undefined,
+    programId: req.query.programId as string | undefined,
+    semesterId: req.query.semesterId as string | undefined,
+    semesterName: req.query.semesterName as string | undefined,
+    division: req.query.division as string | undefined,
+  }
+  const caller = { id: req.user!.id, role: req.user!.role, departmentId: req.user!.departmentId }
+  if (format === 'pdf') {
+    const { pdf, filename } = await analytics.exportAnalyticsPdf(type, filters, caller)
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+    return res.send(pdf)
+  }
+  const { csv, filename } = await analytics.exportAnalyticsCsv(type, filters, caller)
   res.setHeader('Content-Type', 'text/csv; charset=utf-8')
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   return res.send(csv)

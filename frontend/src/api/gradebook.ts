@@ -45,6 +45,7 @@ export interface GradebookMatrixResponse {
   divisions: string[]
   selectedDivision: string
   assignedFaculty: { id: string; name: string; email: string } | null
+  selectedRegulation?: { id: string; code: string; name: string } | null
   submissionStatus: 'pending' | 'draft' | 'submitted'
   subjectSummary: SubjectMarksSummary
   selectedProgram: { id: string; name: string; code: string; departmentId: string; departmentName: string } | null

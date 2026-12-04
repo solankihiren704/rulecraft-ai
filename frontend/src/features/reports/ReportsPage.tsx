@@ -160,7 +160,7 @@ export default function ReportsPage() {
     return subAnalytics.programs.filter((p) => p.departmentId === subDept)
   }, [subAnalytics, subDept])
 
-  async function handleExportAnalytics(type: 'subjects' | 'faculty') {
+  async function handleExportAnalytics(type: 'subjects' | 'faculty', format: 'csv' | 'pdf' = 'csv') {
     setExportingAnalytics(true)
     try {
       const { blob, filename } = await reportsApi.exportAnalytics(
@@ -171,15 +171,17 @@ export default function ReportsPage() {
               programId: subProg !== 'all' ? subProg : undefined,
               semesterName: subSem !== 'all' ? subSem : undefined,
               division: subDiv !== 'all' ? subDiv : undefined,
+              format,
             }
           : {
               departmentId: facDept !== 'all' ? facDept : undefined,
               semesterName: facSem !== 'all' ? facSem : undefined,
               division: facDiv !== 'all' ? facDiv : undefined,
+              format,
             },
       )
       reportsApi.triggerBlobDownload(blob, filename)
-      showToast(`Exported ${type === 'subjects' ? 'Subject Marks Analytics' : 'Faculty Performance'} report.`)
+      showToast(`Exported ${type === 'subjects' ? 'Subject Marks Analytics' : 'Faculty Performance'} (${format.toUpperCase()}) report.`)
     } catch (err) {
       showToast(err instanceof ApiRequestError ? err.message : 'Failed to export analytics report.', 'error')
     } finally {
@@ -258,14 +260,39 @@ export default function ReportsPage() {
           </p>
         </div>
 
-        {(activeTab === 'subjects' || activeTab === 'faculty') && (
+        {activeTab === 'subjects' || activeTab === 'faculty' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => handleExportAnalytics(activeTab, 'csv')}
+              disabled={exportingAnalytics}
+              className="flex w-fit items-center gap-2 rounded-lg border border-[#cbd5e1] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#0f172a] shadow-2xs transition hover:bg-[#f8fafc] disabled:opacity-60"
+            >
+              {exportingAnalytics ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+              Export CSV
+            </button>
+            <button
+              onClick={() => handleExportAnalytics(activeTab, 'pdf')}
+              disabled={exportingAnalytics}
+              className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b] disabled:opacity-60"
+            >
+              {exportingAnalytics ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              Export Report (.pdf)
+            </button>
+          </div>
+        ) : (
           <button
-            onClick={() => handleExportAnalytics(activeTab)}
-            disabled={exportingAnalytics}
+            onClick={() => {
+              if (history.length > 0) {
+                downloadReport(history[0])
+              } else {
+                handleSubmit(onSubmit)()
+              }
+            }}
+            disabled={isGenerating || (history.length === 0 && (regulations.length === 0 || programs.length === 0))}
             className="flex w-fit items-center gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e293b] disabled:opacity-60"
           >
-            {exportingAnalytics ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-            Export Report (.csv)
+            {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            Export Report
           </button>
         )}
       </div>
@@ -382,6 +409,11 @@ export default function ReportsPage() {
               <p className="mt-1 font-display text-2xl font-bold text-[#15803d]">
                 {subAnalytics?.summary.overallPassRate ?? 0}%
               </p>
+              {subAnalytics?.summary.cohortClearPassRate !== undefined && (
+                <p className="mt-0.5 text-[11px] font-medium text-[#166534]/80">
+                  Student Clear Pass (0 Backlogs): <strong>{subAnalytics.summary.cohortClearPassRate}%</strong> · matches Ranks
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4">
               <p className="text-xs font-semibold text-[#92400e]">Bottleneck Subjects (&lt;80% pass)</p>

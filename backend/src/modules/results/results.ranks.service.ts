@@ -219,26 +219,26 @@ export async function getUniversityRanks(filters: {
     return true
   })
 
-  // Sort: Active status first, then CGPA desc, SGPA desc, Percentage desc, fewer backlogs, higher credits earned, and deterministic studentId fallback
+  // Strict multi-level sort: Active status first, then CGPA desc, Percentage desc (tie-breaker 1), SGPA desc (tie-breaker 2), fewer backlogs, credits earned desc, deterministic studentId fallback
   computedList.sort((a, b) => {
     // 1. Active status first
     const aActive = a.student.status === 'active' ? 1 : 0
     const bActive = b.student.status === 'active' ? 1 : 0
     if (bActive !== aActive) return bActive - aActive
 
-    // 2. CGPA desc
+    // 2. Primary sort: CGPA desc
     if (b.result.academicSummary.cgpa !== a.result.academicSummary.cgpa) {
       return b.result.academicSummary.cgpa - a.result.academicSummary.cgpa
     }
 
-    // 3. SGPA desc
-    if (b.result.academicSummary.sgpa !== a.result.academicSummary.sgpa) {
-      return b.result.academicSummary.sgpa - a.result.academicSummary.sgpa
-    }
-
-    // 4. Percentage desc
+    // 3. Tie-breaker 1: Percentage desc
     if (b.result.academicSummary.percentage !== a.result.academicSummary.percentage) {
       return b.result.academicSummary.percentage - a.result.academicSummary.percentage
+    }
+
+    // 4. Tie-breaker 2: SGPA desc
+    if (b.result.academicSummary.sgpa !== a.result.academicSummary.sgpa) {
+      return b.result.academicSummary.sgpa - a.result.academicSummary.sgpa
     }
 
     // 5. Backlogs asc (fewer failed subjects ranks higher)

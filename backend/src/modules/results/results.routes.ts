@@ -84,11 +84,13 @@ publicVerifyRouter.get('/verify/:token/pdf', async (req: Request, res: Response)
 
   const result = await computeStudentResult(student)
   const buffer = await renderMarksheetPdf(result)
+  const semMatch = result.student.semesterName.match(/\d+/)
+  const semNum = semMatch ? semMatch[0] : String(result.student.year * 2)
 
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="verified-marksheet-${result.student.studentId}.pdf"`,
+    `attachment; filename="LJ_Marksheet_${result.student.studentId}_Sem${semNum}.pdf"`,
   )
   res.send(buffer)
 })

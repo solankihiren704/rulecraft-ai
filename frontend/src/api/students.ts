@@ -125,6 +125,7 @@ export interface VerificationData {
   issuedAt: string
   issuer: string
   certificateNo: string
+  documentHash?: string
 }
 
 export type ResultWorkflowStatus = 'draft' | 'under_review' | 'approved' | 'published'

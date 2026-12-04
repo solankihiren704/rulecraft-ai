@@ -45,6 +45,7 @@ export function createApp() {
     cors({
       origin: env.FRONTEND_URL,
       credentials: true,
+      exposedHeaders: ['Content-Disposition'],
     }),
   )
   app.use(compression())

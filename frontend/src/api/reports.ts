@@ -72,6 +72,7 @@ export interface SubjectAnalyticsResponse {
     evaluatedSubjects: number
     overallAvg: number
     overallPassRate: number
+    cohortClearPassRate?: number
     bottleneckCount: number
   }
   subjects: SubjectAnalyticsRow[]
@@ -180,6 +181,7 @@ export async function exportAnalytics(
     semesterId?: string
     semesterName?: string
     division?: string
+    format?: 'csv' | 'pdf'
   },
 ): Promise<DownloadedFile> {
   const res = await apiClient.get<Blob>('/reports/analytics/export', {
@@ -188,9 +190,10 @@ export async function exportAnalytics(
   })
   const disposition = res.headers['content-disposition'] as string | undefined
   const match = disposition?.match(/filename="([^"]+)"/)
+  const ext = params?.format === 'pdf' ? 'pdf' : 'csv'
   return {
     blob: res.data,
-    filename: match?.[1] ?? `lj-${type}-analytics-${new Date().toISOString().slice(0, 10)}.csv`,
+    filename: match?.[1] ?? `lj-${type}-analytics-${new Date().toISOString().slice(0, 10)}.${ext}`,
   }
 }
 

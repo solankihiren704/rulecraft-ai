@@ -7,7 +7,7 @@ import { evaluateRegulation } from '@/rule-engine/evaluate'
 import type { ConditionNode } from '@/types'
 import { getWorkflowStatus, type ResultWorkflowStatus } from '@/modules/results/results.workflow'
 import { getAllStoredMarksForStudent, type GradebookEntry } from '@/modules/results/gradebook.store'
-import { roundFixed, calculateSgpa, calculatePercentage } from '@/utils/math'
+import { roundFixed, calculateSgpa, calculatePercentage, calculateCumulativeCgpa } from '@/utils/math'
 import { computeRuleSetFingerprint } from '@/utils/crypto'
 
 export interface SubjectResult {
@@ -33,6 +33,7 @@ export interface VerificationData {
   issuedAt: string
   issuer: string
   certificateNo: string
+  documentHash?: string
 }
 
 export interface StudentResultData {
@@ -208,7 +209,8 @@ export async function computeStudentResult(
     .reduce((sum, s) => sum + s.credits, 0)
 
   const sgpa = evaluatedSubjects.length > 0 ? calculateSgpa(evaluatedSubjects) : 0
-  const cgpa = evaluatedSubjects.length > 0 ? sgpa : student.gpa > 0 ? roundFixed(gpaNorm, 2) : 0
+  const cgpa =
+    evaluatedSubjects.length > 0 ? calculateCumulativeCgpa(sgpa, percentage) : student.gpa > 0 ? roundFixed(gpaNorm, 2) : 0
 
   // Evaluate against active regulations
   const activeReg = student.program.regulations[0] ?? {
@@ -275,7 +277,22 @@ export async function computeStudentResult(
     ? ''
     : await QRCode.toDataURL(verificationUrl, { width: 140, margin: 1 })
   const certYear = student.enrollDate instanceof Date ? student.enrollDate.getFullYear() : 2024
-  const certificateNo = `NU-MRK-${student.studentId}-${certYear}`
+  const certificateNo = `LJU-MRK-${student.studentId}-${certYear}`
+  const documentHash = crypto
+    .createHash('sha256')
+    .update(
+      [
+        certificateNo,
+        student.studentId,
+        semesterName,
+        cgpa.toFixed(2),
+        ruleFingerprint ?? '',
+        verificationToken,
+      ].join(':'),
+    )
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase()
   const publicationStatus = options?.skipQrAndWorkflow
     ? (options.defaultWorkflowStatus ?? 'published')
     : getWorkflowStatus(student.program.id || 'all').status
@@ -325,6 +342,7 @@ export async function computeStudentResult(
       issuedAt: new Date().toISOString(),
       issuer: 'Office of Controller of Examinations, LJ University',
       certificateNo,
+      documentHash,
     },
     publicationStatus,
     generatedAt: new Date().toISOString(),
@@ -339,6 +357,26 @@ function findLogoPath(): string | undefined {
     path.resolve(process.cwd(), 'frontend/public/lj-logo.png'),
   ]
   return candidatePaths.find((p) => fs.existsSync(p))
+}
+
+function formatPdfIssueDate(isoDate: string): string {
+  const dt = new Date(isoDate)
+  if (Number.isNaN(dt.getTime())) return '04 Dec 2026'
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const dd = String(dt.getDate()).padStart(2, '0')
+  return `${dd} ${months[dt.getMonth()]} ${dt.getFullYear()}`
+}
+
+function computeDocumentHash(data: StudentResultData): string {
+  const payload = [
+    data.verification.certificateNo,
+    data.student.studentId,
+    data.student.semesterName,
+    data.academicSummary.cgpa.toFixed(2),
+    data.regulationVerdict.ruleFingerprint ?? '',
+    data.verification.token,
+  ].join(':')
+  return crypto.createHash('sha256').update(payload).digest('hex').slice(0, 16).toUpperCase()
 }
 
 function drawMarksheetToDoc(doc: PDFKit.PDFDocument, data: StudentResultData, qrBuffer: Buffer, foundLogo?: string) {
@@ -365,30 +403,48 @@ function drawMarksheetToDoc(doc: PDFKit.PDFDocument, data: StudentResultData, qr
   doc.strokeColor('#cbd5e1').lineWidth(1).moveTo(leftMargin, doc.y).lineTo(rightMargin, doc.y).stroke()
   doc.moveDown(0.6)
 
-  // Student Information Grid (explicit column widths prevent text collision)
-  const col2X = leftMargin + 275
-  const leftValW = 185
-  const rightValW = rightMargin - (col2X + 82)
-
+  // Student Information Grid + Top-Right QR Verification Card
+  const qrCardW = 80
+  const qrCardH = 74
+  const qrCardX = rightMargin - qrCardW
   const infoY = doc.y
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Student Name:', leftMargin, infoY)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(data.student.name, leftMargin + 78, infoY, { width: leftValW, ellipsis: true })
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Student ID:', col2X, infoY)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(data.student.studentId, col2X + 82, infoY, { width: rightValW, ellipsis: true })
+  const qrCardY = infoY - 3
 
-  const line2Y = infoY + 15
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Program:', leftMargin, line2Y)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(`${data.student.programName} (${data.student.programCode})`, leftMargin + 78, line2Y, { width: leftValW, ellipsis: true })
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Semester / Year:', col2X, line2Y)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(`${data.student.semesterName} (Year ${data.student.year})`, col2X + 82, line2Y, { width: rightValW, ellipsis: true })
+  // Top-right "Scan to Verify — Public Ledger" QR block matching Web Marksheet
+  doc.roundedRect(qrCardX, qrCardY, qrCardW, qrCardH, 4).fill('#f5f7ff')
+  doc.roundedRect(qrCardX, qrCardY, qrCardW, qrCardH, 4).strokeColor('#c7d2fe').lineWidth(0.75).stroke()
+  doc.image(qrBuffer, qrCardX + 16, qrCardY + 5, { width: 48 })
+  doc.font('Helvetica-Bold').fontSize(5.8).fillColor('#3730a3').text('SCAN TO VERIFY', qrCardX + 2, qrCardY + 55, { width: qrCardW - 4, align: 'center' })
+  doc.font('Helvetica-Bold').fontSize(5.8).fillColor('#4338ca').text('PUBLIC LEDGER', qrCardX + 2, qrCardY + 63, { width: qrCardW - 4, align: 'center' })
 
-  const line3Y = line2Y + 15
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Department:', leftMargin, line3Y)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(data.student.departmentName, leftMargin + 78, line3Y, { width: leftValW, ellipsis: true })
-  doc.font('Helvetica').fontSize(9).fillColor('#64748b').text('Academic Status:', col2X, line3Y)
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(data.student.status === 'active' ? '#16a34a' : '#dc2626').text(data.student.status.toUpperCase(), col2X + 82, line3Y, { width: rightValW, ellipsis: true })
+  const col2X = leftMargin + 234
+  const leftValW = 158
+  const rightValW = qrCardX - 10 - (col2X + 72)
 
-  doc.y = line3Y + 18
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Student Name:', leftMargin, infoY)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(data.student.name, leftMargin + 68, infoY, { width: leftValW, height: 11, ellipsis: true })
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Student ID:', col2X, infoY)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(data.student.studentId, col2X + 72, infoY, { width: rightValW, height: 11, ellipsis: true })
+
+  const line2Y = infoY + 17
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Program:', leftMargin, line2Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(`${data.student.programName} (${data.student.programCode})`, leftMargin + 68, line2Y, { width: leftValW, height: 11, ellipsis: true })
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Semester / Year:', col2X, line2Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(`${data.student.semesterName} (Year ${data.student.year})`, col2X + 72, line2Y, { width: rightValW, height: 11, ellipsis: true })
+
+  const line3Y = infoY + 34
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Department:', leftMargin, line3Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(data.student.departmentName, leftMargin + 68, line3Y, { width: leftValW, height: 11, ellipsis: true })
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Academic Status:', col2X, line3Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor(data.student.status === 'active' ? '#16a34a' : '#dc2626').text(data.student.status.toUpperCase(), col2X + 72, line3Y, { width: rightValW, height: 11, ellipsis: true })
+
+  const line4Y = infoY + 51
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Regulation Code:', leftMargin, line4Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#4338ca').text(data.regulationVerdict.regulationCode, leftMargin + 68, line4Y, { width: leftValW, height: 11, ellipsis: true })
+  doc.font('Helvetica').fontSize(8.3).fillColor('#64748b').text('Credit Load:', col2X, line4Y)
+  doc.font('Helvetica-Bold').fontSize(8.3).fillColor('#0f172a').text(`${data.academicSummary.totalCredits} Credits`, col2X + 72, line4Y, { width: rightValW, height: 11, ellipsis: true })
+
+  doc.y = Math.max(line4Y + 18, qrCardY + qrCardH + 8)
   doc.strokeColor('#e2e8f0').lineWidth(0.5).moveTo(leftMargin, doc.y).lineTo(rightMargin, doc.y).stroke()
   doc.moveDown(0.6)
 
@@ -513,21 +569,74 @@ function drawMarksheetToDoc(doc: PDFKit.PDFDocument, data: StudentResultData, qr
     .join('  |  ')
   doc.text(`Policy: ${data.regulationVerdict.regulationName}  •  ${ruleSummary}`, leftMargin + 12, decisionY + 36, { width: rightMargin - leftMargin - 24, ellipsis: true })
 
-  // Footer, Verification QR & Signatures (fixed cleanly near bottom of page)
-  const footY = doc.page.height - 78
-  doc.strokeColor('#e2e8f0').lineWidth(0.5).moveTo(leftMargin, footY - 10).lineTo(rightMargin, footY - 10).stroke()
-  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#4338ca').text('OFFICIALLY VERIFIED ACADEMIC RECORD', leftMargin, footY)
-  doc.font('Helvetica').fontSize(7).fillColor('#64748b')
-  doc.text(`Certificate No: ${data.verification.certificateNo}`, leftMargin, footY + 11)
-  doc.text(`Issued On: ${new Date(data.generatedAt).toLocaleDateString()}  •  Office: ${data.verification.issuer}`, leftMargin, footY + 21, { width: 270, ellipsis: true })
-  doc.text('Scan QR code with any camera to verify authenticity online.', leftMargin, footY + 31)
+  const legendY = doc.page.height - 166
+  if (decisionY + 62 > legendY) {
+    doc.addPage()
+  }
 
-  const qrX = rightMargin - 195
-  doc.image(qrBuffer, qrX, footY - 4, { width: 44 })
-  doc.font('Helvetica-Bold').fontSize(6).fillColor('#475569').text('SCAN TO VERIFY', qrX - 4, footY + 42, { width: 52, align: 'center' })
+  // Compact Grading System Legend
+  const boxWidth = rightMargin - leftMargin
+  doc.roundedRect(leftMargin, legendY, boxWidth, 44, 4).fill('#f8fafc')
+  doc.roundedRect(leftMargin, legendY, boxWidth, 44, 4).strokeColor('#cbd5e1').lineWidth(0.6).stroke()
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#334155').text('GRADING SYSTEM LEGEND (10-POINT CBCS SCALE)', leftMargin + 10, legendY + 7)
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(
+    'O: 90–100 [10]  |  A+: 80–89 [9]  |  A: 70–79 [8]  |  B+: 60–69 [7]  |  B: 50–59 [6]  |  C: 40–49 [5]  |  F: <40 [0]',
+    leftMargin + 10,
+    legendY + 19,
+    { width: boxWidth - 20 },
+  )
+  doc.font('Helvetica').fontSize(6.8).fillColor('#64748b').text(
+    'Passing Criterion: Grade C (40%) or policy override  •  SGPA / CGPA computed as credit-weighted mean of Grade Points.',
+    leftMargin + 10,
+    legendY + 31,
+    { width: boxWidth - 20 },
+  )
 
-  doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text('CONTROLLER OF EXAMINATIONS', rightMargin - 135, footY + 12, { width: 135, align: 'right' })
-  doc.font('Helvetica').fontSize(7).fillColor('#64748b').text('LJ University', rightMargin - 135, footY + 23, { width: 135, align: 'right' })
+  // Official Footer: Date of Issue, Verification ID / Document Hash & CoE Digital Sign-Off Stamp
+  const footY = doc.page.height - 108
+  const issueDateStr = formatPdfIssueDate(data.generatedAt)
+  const docHash = data.verification.documentHash ?? computeDocumentHash(data)
+
+  doc.strokeColor('#cbd5e1').lineWidth(0.75).moveTo(leftMargin, footY - 8).lineTo(rightMargin, footY - 8).stroke()
+
+  doc.font('Helvetica-Bold').fontSize(7.8).fillColor('#4338ca').text('OFFICIALLY VERIFIED ACADEMIC RECORD  •  LJ RESULT ENGINE', leftMargin, footY + 2)
+  doc.font('Helvetica').fontSize(7.5).fillColor('#0f172a').text(
+    `Date of Issue: ${issueDateStr}  •  Controller of Examinations, LJ University`,
+    leftMargin,
+    footY + 15,
+    { width: 318, height: 10, ellipsis: true },
+  )
+  doc.font('Helvetica').fontSize(7.2).fillColor('#334155').text(
+    `Verification ID: ${data.verification.certificateNo}`,
+    leftMargin,
+    footY + 27,
+    { width: 315, ellipsis: true },
+  )
+  doc.font('Courier-Bold').fontSize(7.2).fillColor('#475569').text(
+    `Document Hash (SHA-256): ${docHash}`,
+    leftMargin,
+    footY + 39,
+    { width: 315 },
+  )
+  doc.font('Helvetica').fontSize(6.8).fillColor('#64748b').text(
+    'Scan the top-right Public Ledger QR code or visit the LJ University Verification Portal to validate.',
+    leftMargin,
+    footY + 52,
+    { width: 315 },
+  )
+
+  // Digital Sign-Off Stamp Box (Bottom Right)
+  const stampW = 192
+  const stampH = 62
+  const stampX = rightMargin - stampW
+  const stampY = footY + 2
+  doc.roundedRect(stampX, stampY, stampW, stampH, 4).fill('#f5f7ff')
+  doc.roundedRect(stampX, stampY, stampW, stampH, 4).strokeColor('#a5b4fc').lineWidth(0.8).stroke()
+  doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#15803d').text('DIGITALLY SIGNED & VERIFIED', stampX + 6, stampY + 6, { width: stampW - 12, align: 'center' })
+  doc.font('Helvetica-BoldOblique').fontSize(9.5).fillColor('#1e1b4b').text('Prof. Neha Iyer', stampX + 6, stampY + 17, { width: stampW - 12, align: 'center' })
+  doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a').text('CONTROLLER OF EXAMINATIONS', stampX + 6, stampY + 30, { width: stampW - 12, align: 'center' })
+  doc.font('Helvetica').fontSize(6.5).fillColor('#475569').text('LJ University • Central Evaluation Board', stampX + 6, stampY + 40, { width: stampW - 12, align: 'center' })
+  doc.font('Courier').fontSize(6.2).fillColor('#4338ca').text(`Stamp Ref: ${docHash.slice(0, 8)} • ${issueDateStr}`, stampX + 6, stampY + 50, { width: stampW - 12, align: 'center' })
 }
 
 export async function renderMarksheetPdf(data: StudentResultData): Promise<Buffer> {

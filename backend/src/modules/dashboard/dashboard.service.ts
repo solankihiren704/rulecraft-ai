@@ -106,7 +106,8 @@ async function buildRecentActivity(user: CurrentUser): Promise<DashboardActivity
 }
 
 export async function getSummary(user: CurrentUser): Promise<DashboardSummary> {
-  const [students, regulations, rules, simulations, reports, recentActivity] = await Promise.all([
+  const [deptTotal, students, regulations, rules, simulations, reports, recentActivity] = await Promise.all([
+    repo.departmentCount(orgScope(user)),
     buildStudentsSummary(user),
     buildRegulationsSummary(user),
     buildRulesSummary(user),
@@ -115,5 +116,14 @@ export async function getSummary(user: CurrentUser): Promise<DashboardSummary> {
     buildRecentActivity(user),
   ])
 
-  return { students, regulations, rules, simulations, reports, recentActivity, generatedAt: new Date().toISOString() }
+  return {
+    departments: { total: deptTotal },
+    students,
+    regulations,
+    rules,
+    simulations,
+    reports,
+    recentActivity,
+    generatedAt: new Date().toISOString(),
+  }
 }

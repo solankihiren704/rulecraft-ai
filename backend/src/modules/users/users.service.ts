@@ -5,17 +5,11 @@ import { hashPassword } from '@/utils/password'
 import { findById as findDepartmentById } from '@/modules/departments/departments.repository'
 import { prisma } from '@/config/prisma'
 import * as repo from './users.repository'
-import { toAuthUser } from './user.mapper'
+import { toAuthUser, computePersonInitials } from './user.mapper'
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './users.validators'
 
 function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
+  return computePersonInitials(name)
 }
 
 function generateTempPassword(): string {

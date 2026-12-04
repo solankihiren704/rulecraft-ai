@@ -1,3 +1,4 @@
+import PDFDocument from 'pdfkit'
 import { prisma } from '@/config/prisma'
 import { ApiError } from '@/middleware/errorHandler'
 import {
@@ -153,7 +154,7 @@ export async function getSubjectAnalytics(
         programId: filters.programId || undefined,
         program: effectiveDeptId ? { departmentId: effectiveDeptId } : undefined,
       },
-      select: { id: true, studentId: true, programId: true, year: true, division: true },
+      select: { id: true, studentId: true, programId: true, year: true, division: true, status: true },
     }),
   ])
 
@@ -245,6 +246,20 @@ export async function getSubjectAnalytics(
     evaluatedSubjects.length > 0
       ? round1(evaluatedSubjects.reduce((s, r) => s + r.passPercentage, 0) / evaluatedSubjects.length)
       : 0
+
+  // Cohort Clear Pass Rate (exact match to University Ranks: active students with 0 backlogs / filtered students)
+  const matchingStudents =
+    filters.division && filters.division !== 'all'
+      ? students.filter((s) => (s.division || 'Div A') === filters.division)
+      : students
+  const studentClearPassCount = matchingStudents.filter((s) => {
+    if (s.status !== 'active') return false
+    const stuMarks = marksIndex.get(s.id) ?? marksIndex.get(s.studentId) ?? {}
+    return !Object.values(stuMarks).some((e) => e.marksEntered !== false && e.status === 'failed')
+  }).length
+  const cohortClearPassRate =
+    matchingStudents.length > 0 ? round1((studentClearPassCount / matchingStudents.length) * 100) : 0
+
   const bottleneckCount = rows.filter((r) => r.isBottleneck).length
   const semesterNames = [...new Set(programs.flatMap((p) => p.semesters.map((s) => s.name)))].sort()
 
@@ -254,6 +269,7 @@ export async function getSubjectAnalytics(
       evaluatedSubjects: evaluatedSubjects.length,
       overallAvg,
       overallPassRate,
+      cohortClearPassRate,
       bottleneckCount,
     },
     subjects: rows,
@@ -623,4 +639,70 @@ export async function exportAnalyticsCsv(
   ])
   const csv = [headers, ...rows].map((r) => r.map(escapeCsv).join(',')).join('\r\n')
   return { csv, filename: `lj-faculty-performance-${datestamp}.csv` }
+}
+
+export async function exportAnalyticsPdf(
+  type: 'subjects' | 'faculty',
+  filters: {
+    departmentId?: string
+    programId?: string
+    semesterId?: string
+    semesterName?: string
+    division?: string
+  },
+  user: CurrentUser,
+): Promise<{ pdf: Buffer; filename: string }> {
+  const datestamp = new Date().toISOString().slice(0, 10)
+  const doc = new PDFDocument({ margin: 36, size: 'A4', layout: 'landscape' })
+  const chunks: Buffer[] = []
+  doc.on('data', (chunk: Buffer) => chunks.push(chunk))
+  const done = new Promise<Buffer>((resolve) => {
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+  })
+
+  doc.fontSize(15).fillColor('#0f172a').text('LJ UNIVERSITY — ACADEMIC ANALYTICS SUMMARY')
+  doc.moveDown(0.2)
+  doc
+    .fontSize(9)
+    .fillColor('#64748b')
+    .text(
+      `${type === 'subjects' ? 'Subject-Wise Marks Analytics' : 'Faculty Performance Scorecard'}  |  Generated: ${new Date().toLocaleString()}`,
+    )
+  doc.moveDown(0.6)
+
+  if (type === 'subjects') {
+    const data = await getSubjectAnalytics(filters, user)
+    doc
+      .fontSize(10)
+      .fillColor('#0f172a')
+      .text(
+        `Evaluated Subjects: ${data.summary.evaluatedSubjects}/${data.summary.totalSubjects}   |   Average Score: ${data.summary.overallAvg}/100   |   Subject Pass Rate: ${data.summary.overallPassRate}%   |   Cohort Clear Pass Rate: ${data.summary.cohortClearPassRate}%   |   Bottlenecks: ${data.summary.bottleneckCount}`,
+      )
+    doc.moveDown(0.7)
+    doc.fontSize(8.5).fillColor('#334155')
+    for (const s of data.subjects.slice(0, 45)) {
+      doc.text(
+        `${s.subjectCode.padEnd(8)} ${s.subjectName.slice(0, 34).padEnd(36)} ${s.programCode.padEnd(9)} Int:${String(s.internalAvg).padEnd(5)} Mid:${String(s.midSemAvg).padEnd(5)} End:${String(s.endSemAvg).padEnd(5)} Avg:${String(s.averageTotal).padEnd(5)} Pass:${s.passPercentage}%${s.isBottleneck ? ' [BOTTLENECK]' : ''}`,
+      )
+    }
+    doc.end()
+    return { pdf: await done, filename: `lj-subject-marks-analytics-${datestamp}.pdf` }
+  }
+
+  const data = await getFacultyPerformance(filters, user)
+  doc
+    .fontSize(10)
+    .fillColor('#0f172a')
+    .text(
+      `Faculty Members: ${data.summary.totalFaculty}   |   Allocations: ${data.summary.totalAllocations}   |   Class Avg: ${data.summary.overallAvgScore}/100   |   Subject Pass Rate: ${data.summary.overallPassRate}%   |   Submitted: ${data.summary.submittedCount}`,
+    )
+  doc.moveDown(0.7)
+  doc.fontSize(8.5).fillColor('#334155')
+  for (const o of data.outcomes.slice(0, 45)) {
+    doc.text(
+      `${o.facultyName.slice(0, 22).padEnd(24)} ${o.subjectCode.padEnd(8)} ${o.division.padEnd(6)} ${o.programCode.padEnd(9)} Avg:${String(o.classAverageScore).padEnd(5)} SGPA:${o.averageSgpa.toFixed(2).padEnd(5)} Pass:${String(o.passRatePercentage).padEnd(5)}% Status:${o.submissionStatus.toUpperCase()}`,
+    )
+  }
+  doc.end()
+  return { pdf: await done, filename: `lj-faculty-performance-${datestamp}.pdf` }
 }
